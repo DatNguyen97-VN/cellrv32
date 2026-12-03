@@ -7,10 +7,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_runtime_counter (
+module cellrv32_tpu_runtime_counter (
     input  logic        clk_i      ,
     input  logic        rstn_i     ,
     input  logic        inst_en_i  , // Signals that a new Instruction was feeded and starts the counter

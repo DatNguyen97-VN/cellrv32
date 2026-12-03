@@ -1,4 +1,4 @@
-package cellrv32_npu_package;
+package cellrv32_tpu_package;
   // TPU parameters
   localparam int BYTE_WIDTH = 8;
   localparam int EXTENDED_BYTE_WIDTH = BYTE_WIDTH + 1;

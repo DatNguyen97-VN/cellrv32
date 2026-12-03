@@ -7,10 +7,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_control_coordinator (
+module cellrv32_tpu_control_coordinator (
     input  logic                clk_i                     ,
     input  logic                rstn_i                    ,
     input  logic                enable_i                  ,

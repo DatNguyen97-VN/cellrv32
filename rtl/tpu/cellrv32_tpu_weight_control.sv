@@ -8,10 +8,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_weight_control #(
+module cellrv32_tpu_weight_control #(
     parameter MATRIX_WIDTH = 14
 )(
     input  logic                            clk_i           ,

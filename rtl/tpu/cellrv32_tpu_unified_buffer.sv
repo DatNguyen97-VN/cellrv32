@@ -8,10 +8,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_unified_buffer #(
+module cellrv32_tpu_unified_buffer #(
     parameter int MATRIX_WIDTH = 14,
     /// How many tiles can be saved (depth of the buffer)
     parameter int TILE_WIDTH   = 4096

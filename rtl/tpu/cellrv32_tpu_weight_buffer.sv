@@ -7,10 +7,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module celrv32_npu_weight_buffer #(
+module cellrv32_tpu_weight_buffer #(
     parameter int MATRIX_WIDTH = 14,
     parameter int TILE_WIDTH   = 32768  // The depth of the buffer.
 )(

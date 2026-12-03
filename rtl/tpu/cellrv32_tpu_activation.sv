@@ -6,10 +6,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_activation #(
+module cellrv32_tpu_activation #(
     parameter int MATRIX_WIDTH = 14
 )(
     input  logic        clk_i                                   ,

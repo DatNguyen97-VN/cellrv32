@@ -5,10 +5,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_core
+module cellrv32_tpu_core
 #(
     parameter int MATRIX_WIDTH         = 14   , // The width (number of rows/columns) of the Matrix Multiply Unit and its data busses; determines parallelism of systolic array.
     parameter int WEIGHT_BUFFER_DEPTH  = 32768, // Number of addressable rows in the weight buffer (SRAM depth); sets maximum number of storable weight tiles.
@@ -178,7 +178,7 @@ module cellrv32_npu_core
     // Tri-port SRAM holding input activations (written by host or DMA) and
     // post-activation results (written by the activation unit).
     // The master (host) port takes priority over both internal ports when active.
-    cellrv32_npu_unified_buffer #(
+    cellrv32_tpu_unified_buffer #(
         .MATRIX_WIDTH (MATRIX_WIDTH        ), // Number of byte-wide columns.
         .TILE_WIDTH   (UNIFIED_BUFFER_DEPTH)  // SRAM depth in rows.
     ) celrv32_npu_unified_buffer_inst (
@@ -208,7 +208,7 @@ module cellrv32_npu_core
     // Inserts per-column pipeline delays (0, 1, 2, … MATRIX_WIDTH-1 cycles)
     // so that each activation byte arrives at its systolic cell at the correct
     // diagonal wavefront time, enabling in-order weight–activation multiply.
-    cellrv32_npu_systolic_data_setup #(
+    cellrv32_tpu_systolic_data_setup #(
         .MATRIX_WIDTH (MATRIX_WIDTH       )  // Number of columns; defines the skew depth.
     ) celrv32_npu_systolic_data_setup_inst (
         .clk_i        (clk_i              ), // System clock driving the delay registers.
@@ -224,7 +224,7 @@ module cellrv32_npu_core
     // 2-D systolic array of MATRIX_WIDTH × MATRIX_WIDTH multiply-accumulate (MAC)
     // cells.  Weights are pre-loaded row-by-row via the weight buffer interface.
     // Activation data streams in from the SDS one diagonal wavefront per cycle.
-    cellrv32_npu_matrix_multiply_unit #(
+    cellrv32_tpu_matrix_multiply_unit #(
         .MATRIX_WIDTH      (MATRIX_WIDTH       )  // Array dimension (rows = columns = MATRIX_WIDTH).
     ) celrv32_npu_matrix_multiply_unit_inst (
         .clk_i             (clk_i              ), // System clock.
@@ -246,7 +246,7 @@ module cellrv32_npu_core
     // Holds 32-bit intermediate accumulation results between matrix-multiply
     // and activation stages.  Supports in-place accumulation for tiled/batched
     // computation (acc_i=1 adds to existing value rather than overwriting).
-    cellrv32_npu_register_file #(
+    cellrv32_tpu_register_file #(
         .MATRIX_WIDTH   (MATRIX_WIDTH     ), // Number of 32-bit elements per row (= systolic array width).
         .REGISTER_DEPTH (512              )  // Number of accumulator rows; sets tile-batching capacity.
     ) celrv32_npu_register_file_inst (
@@ -266,7 +266,7 @@ module cellrv32_npu_core
     // =========================================================================
     // Reads 32-bit accumulator rows and applies a non-linear (or linear) function
     // element-wise, truncating to byte-width output for storage in the unified buffer.
-    cellrv32_npu_activation #(
+    cellrv32_tpu_activation #(
         .MATRIX_WIDTH          (MATRIX_WIDTH       )  // Number of 32-bit elements processed in parallel.
     ) celrv32_npu_activation_inst          (
         .clk_i                 (clk_i              ), // System clock.
@@ -284,7 +284,7 @@ module cellrv32_npu_core
     // Orchestrates the two-phase weight-load sequence:
     //   Phase 1 – read a weight tile from the weight buffer (drives weight_address0 / weight_en0).
     //   Phase 2 – push the tile row-by-row into the MMU weight registers (drives mmu_load_weight / mmu_weight_address).
-    cellrv32_npu_weight_control #(
+    cellrv32_tpu_weight_control #(
         .MATRIX_WIDTH     (MATRIX_WIDTH         )  // Controls loop-bound for iterating over tile rows.
     ) celrv32_npu_weight_control_inst (
         .clk_i            (clk_i                ), // System clock.
@@ -309,7 +309,7 @@ module cellrv32_npu_core
     //   - issues buffer read addresses to stream activation rows into the SDS;
     //   - asserts mmu_sds_en to allow diagonal wavefront propagation;
     //   - controls accumulator write-back (address, write-enable, accumulate flag).
-    cellrv32_npu_matrix_multiply_control #(
+    cellrv32_tpu_matrix_multiply_control #(
         .MATRIX_WIDTH    (MATRIX_WIDTH       )  // Controls loop-bound for row streaming.
     ) celrv32_npu_matrix_multiply_control_inst (
         .clk_i           (clk_i              ), // System clock.
@@ -339,7 +339,7 @@ module cellrv32_npu_core
     // activation function, then writes the results back to the unified buffer.
     // Generates all sequencing addresses and enables for both the register file
     // read and the unified-buffer write.
-    cellrv32_npu_activation_control #(
+    cellrv32_tpu_activation_control #(
         .MATRIX_WIDTH      (MATRIX_WIDTH             )  // Controls loop-bound for iterating over accumulator rows.
     ) celrv32_npu_activation_control_inst  (
         .clk_i             (clk_i                    ), // System clock.
@@ -362,7 +362,7 @@ module cellrv32_npu_core
     // Free-running cycle counter that increments whenever an instruction is
     // dispatched (instruction_read=1) and resets on a SYNC event.  Its output
     // can be read back by the host for performance profiling.
-    cellrv32_npu_runtime_counter cellrv32_npu_runtime_counter_inst (
+    cellrv32_tpu_runtime_counter cellrv32_tpu_runtime_counter_inst (
         .clk_i       (clk_i           ), // System clock.
         .rstn_i      (rstn_i          ), // Async active-low reset.
         .inst_en_i   (instruction_read), // Increment strobe: pulses high each time an instruction leaves the FIFO.
@@ -377,7 +377,7 @@ module cellrv32_npu_core
     // rate from the core dispatch rate.  Instructions are read combinatorially
     // (FIFO_RSYNC=0) so that instruction_output is valid in the same cycle that
     // avail_o is asserted, allowing zero-latency dispatch when the core is idle.
-    cellrv32_npu_fifo #(
+    cellrv32_tpu_fifo #(
          .FIFO_DEPTH (4                 ), // Number of FIFO slots; must be a power of two; minimum 1.
          .FIFO_WIDTH ($bits(inst_port_i)), // Data width matches the packed instruction type width.
          .FIFO_RSYNC (0                 ), // 0 = asynchronous (combinatorial) read; required for same-cycle dispatch.
@@ -411,7 +411,7 @@ module cellrv32_npu_core
     // to the appropriate sub-unit (weight, matrix, activation) while respecting
     // each unit's busy and resource-busy signals to prevent structural hazards.
     // Also generates the sync_o pulse when a SYNC instruction is retired.
-    cellrv32_npu_control_coordinator celrv32_npu_control_coordinator_inst (
+    cellrv32_tpu_control_coordinator celrv32_npu_control_coordinator_inst (
         .clk_i                      (clk_i                    ), // System clock.
         .rstn_i                     (rstn_i                   ), // Async active-low reset.
         .enable_i                   (enable_i                 ), // Global enable.
@@ -443,4 +443,4 @@ module cellrv32_npu_core
     // is pending dispatch or any sub-unit has not yet completed its operation.
     assign busy_o = instruction_busy;
 
-endmodule : cellrv32_npu_core
+endmodule : cellrv32_tpu_core

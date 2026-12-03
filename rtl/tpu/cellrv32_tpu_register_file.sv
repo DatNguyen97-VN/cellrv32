@@ -6,10 +6,10 @@
 // # ************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_register_file #(
+module cellrv32_tpu_register_file #(
     parameter int MATRIX_WIDTH   = 14,
     parameter int REGISTER_DEPTH = 512
 )(

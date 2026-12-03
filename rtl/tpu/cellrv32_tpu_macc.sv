@@ -8,10 +8,10 @@
 // # ****************************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_macc #(
+module cellrv32_tpu_macc #(
     parameter int LAST_SUM_WIDTH    = 0,
     parameter int PARTIAL_SUM_WIDTH = 18
 )(

@@ -10,10 +10,10 @@
 // # ****************************************************************************************************************** #
 `ifndef  _INCL_NPU_DEFINITIONS
   `define _INCL_NPU_DEFINITIONS
-  import cellrv32_npu_package::*;
+  import cellrv32_tpu_package::*;
 `endif // _INCL_NPU_DEFINITIONS
 
-module cellrv32_npu_matrix_multiply_unit #(
+module cellrv32_tpu_matrix_multiply_unit #(
     parameter int MATRIX_WIDTH = 14
 )(
     input  logic        clk_i                              ,
@@ -82,7 +82,7 @@ module cellrv32_npu_matrix_multiply_unit #(
                 // First column
                 // ====================================================== 
                 if (i == 0) begin : FIRST_ELEMENTS
-                    cellrv32_npu_macc #(
+                    cellrv32_tpu_macc #(
                         .LAST_SUM_WIDTH   (1), // Just to avoid zero width, will not be used
                         .PARTIAL_SUM_WIDTH(2*EXTENDED_BYTE_WIDTH)
                     ) macc_inst (
@@ -101,7 +101,7 @@ module cellrv32_npu_matrix_multiply_unit #(
                 // Full columns
                 // ====================================================== 
                 else if (i > 0 && i <= 2*(BYTE_WIDTH-1)) begin : FULL_COLUMNS
-                    cellrv32_npu_macc #(
+                    cellrv32_tpu_macc #(
                         .LAST_SUM_WIDTH   (2*EXTENDED_BYTE_WIDTH + i - 1),
                         .PARTIAL_SUM_WIDTH(2*EXTENDED_BYTE_WIDTH + i    )
                     ) macc_inst (
@@ -120,7 +120,7 @@ module cellrv32_npu_matrix_multiply_unit #(
                 // Cut columns (i>2*BYTE_WIDTH && j>0)
                 // ====================================================== 
                 else if (i > 2*BYTE_WIDTH) begin : CUTTED_COLUMNS
-                    cellrv32_npu_macc #(
+                    cellrv32_tpu_macc #(
                         .LAST_SUM_WIDTH   (4*BYTE_WIDTH),
                         .PARTIAL_SUM_WIDTH(4*BYTE_WIDTH)
                     ) macc_inst (
