@@ -16,8 +16,8 @@
 `endif // _INCL_DEFINITIONS
 
 module cellrv32_cpu_cp_bitmanip #(
-    parameter XLEN          = 32, // data path width
-    parameter FAST_SHIFT_EN = 1   // use barrel shifter for shift operations
+    parameter int XLEN          = 32, // data path width
+    parameter int FAST_SHIFT_EN = 1   // use barrel shifter for shift operations
 ) (
     /* global control */
     input logic                   clk_i,   // global clock, rising edge
@@ -322,7 +322,7 @@ module cellrv32_cpu_cp_bitmanip #(
         if (FAST_SHIFT_EN == 1'b1) begin : parallel_shifter
             /* barrel shifter array */
             // input level: convert left shifts to right shifts
-            assign bs_level[$clog2(XLEN)] = (cmd_buf[op_rol_c == 1'b1]) // is left shift?, if right is reverse bit order of input operand.
+            assign bs_level[$clog2(XLEN)] = (cmd_buf[op_rol_c]) // is left shift?, if right is reverse bit order of input operand.
                                                   ? bit_rev_f(rs1_reg) : rs1_reg;
             for (i = $clog2(XLEN)-1; i >= 0; --i) begin : shifter_array
                 assign bs_level[i][XLEN-1 : XLEN-(2**i)] = (sha_reg[i] == 1'b1) ? bs_level[i+1][(2**i)-1 : 0]  : bs_level[i+1][XLEN-1 : XLEN-(2**i)];
@@ -336,9 +336,9 @@ module cellrv32_cpu_cp_bitmanip #(
             assign shifter.bcnt = ($clog2(XLEN)+1)'(popcount_f(rs1_reg)); // CPOP
 
             /* count leading/trailing zeros */
-            assign shifter.cnt  = (cmd_buf[op_clz_c] == 1'b1) ? 
-                                    ($clog2(XLEN)+1)'(leading_zeros_f(rs1_reg)) // CLZ
-                                  : ($clog2(XLEN)+1)'(leading_zeros_f(bit_rev_f(rs1_reg))); // CTZ
+            assign shifter.cnt  = cmd_buf[op_clz_c] ? 
+                                    ($clog2(XLEN)+1)'(leading_zeros_f(bit_rev_f(rs1_reg))) // CLZ
+                                  : ($clog2(XLEN)+1)'(leading_zeros_f(rs1_reg)); // CTZ
 
             assign shifter.run  = 1'b0; // we are done already!
         end : parallel_shifter
