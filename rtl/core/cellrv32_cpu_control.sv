@@ -2293,6 +2293,10 @@ module cellrv32_cpu_control #(
                              trap_lma_c, trap_lbe_c, trap_sma_c, trap_sbe_c : begin
                                  csr.mtval <= mar_i; // faulting data access address
                              end
+                             // breakpoint: address of the ebreak instruction
+                             trap_brk_c : begin
+                                 csr.mtval <= trap_ctrl.epc;
+                             end
                              // everything else including all interrupts
                              default: begin
                                   csr.mtval <= '0;
