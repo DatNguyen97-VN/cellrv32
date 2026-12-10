@@ -18,7 +18,8 @@ module cellrv32_npu_distributionswitch (
     input  logic        newConfig_en_i
 );
     // internal signals
-    logic getRoutLeft, getRoutRight;
+    logic getRoutLeft;
+    logic getRoutRight;
 
     // -------------------------------------------
     // controller
@@ -34,25 +35,11 @@ module cellrv32_npu_distributionswitch (
       end
     end : put_new_config
 
-    // get route left
-    always_comb begin : get_route_left
-      case (stateReg)
-        DS_LEFT : getRoutLeft = 1'b1;
-        DS_RIGHT: getRoutLeft = 1'b0;  
-        DS_BOTH : getRoutLeft = 1'b1;
-        default : getRoutLeft = 1'b0; 
-      endcase 
-    end : get_route_left
+    // get route left when state is left or both
+    assign getRoutLeft = stateReg[0];
 
-    // get route right
-    always_comb begin : get_route_right
-      case (stateReg)
-        DS_LEFT : getRoutRight = 1'b0;   
-        DS_RIGHT: getRoutRight = 1'b1; 
-        DS_BOTH : getRoutRight = 1'b1;
-        default : getRoutRight = 1'b0;  
-      endcase 
-    end : get_route_right
+    // get route right when state is right or both
+    assign getRoutRight = stateReg[1];
 
     // -------------------------------------------
     // nic
