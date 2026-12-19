@@ -82,36 +82,6 @@ typedef union
 
 
 // ################################################################################################
-// Helper functions
-// ################################################################################################
-
-/**********************************************************************//**
- * Flush to zero if de-normal number.
- *
- * @warning Subnormal numbers are not supported yet! Flush them to zero.
- *
- * @param[in] tmp Source operand.
- * @return Result.
- **************************************************************************/
-float subnormal_flush(float tmp) {
-
-  float res = tmp;
-
-  // flush to zero if subnormal
-  if (fpclassify(tmp) == FP_SUBNORMAL) {
-    if (signbit(tmp) != 0) {
-      res = -0.0f;
-    }
-    else {
-      res = +0.0f;
-    }
-  }
-
-  return res;
-}
-
-
-// ################################################################################################
 // Exception access
 // ################################################################################################
 
@@ -164,6 +134,100 @@ uint32_t get_sw_exceptions(void) {
 // ################################################################################################
 // "Intrinsics"
 // ################################################################################################
+
+
+/**********************************************************************//**
+ * Single-precision floating-point load
+ *
+ * @param[in] rs1 Source operand 1.
+ * @param[in] imm12 Immediate offset.
+ * @return Result.
+ **************************************************************************/
+inline float __attribute__ ((always_inline)) riscv_intrinsic_flw(int32_t rs1, int32_t imm12) {
+  
+    float res; 
+    asm volatile (                        \
+       ""                                 \
+       : [output] "=r" (res)              \
+       : [input_i] "r" (rs1),             \
+         [input_k] "i" (imm12)            \
+     );                                   \
+     asm volatile (                       \
+       ".word (                           \
+         (((( %2) >> 5) & 0xfff) << 20) | \
+         ((( regnum_%1 ) & 0x1f) << 15) | \
+         ((         0x02 & 0x07) << 12) | \
+         ((( regnum_%0 ) & 0x1f) <<  7) | \
+         ((         0x07 & 0x7f) <<  0)   \
+       );"                                \
+       : "=r" (res)                       \
+       : "r" (rs1),                       \
+         "i" (imm12)                      \
+       : "memory"
+     );     
+     return res;
+}
+
+
+/**********************************************************************//**
+ * Single-precision floating-point store
+ *
+ * @param[in] rs1 Source operand 1.
+ * @param[in] rs2 Source operand 2.
+ * @param[in] imm12 Immediate offset.
+ * @return Result.
+ **************************************************************************/
+inline void __attribute__ ((always_inline)) riscv_intrinsic_fsw(int32_t rs1, int32_t rs2, int32_t imm12) {
+
+    asm volatile (                        \
+       ""                                 \
+       :                                  \
+       : [input_i] "r" (rs1),             \
+         [input_j] "r" (rs2),             \
+         [input_k] "i" (imm12)            \
+     );                                   \
+     asm volatile (                       \
+       ".word (                           \
+         (((    %2 >> 5) & 0x7f) << 25) | \
+         ((( regnum_%1 ) & 0x1f) << 20) | \
+         ((( regnum_%0 ) & 0x1f) << 15) | \
+         ((         0x02 & 0x07) << 12) | \
+         ((           %2 & 0x1f) <<  7) | \
+         ((         0x27 & 0x7f) <<  0)   \
+       );"                                \
+       :                                  \
+       : "r" (rs1),                       \
+         "r" (rs2),                       \
+         "i" (imm12)                      \
+     );                                   
+}
+
+
+/**********************************************************************//**
+ * Single-precision floating-point move floating-point value to integer register
+ *
+ * @param[in] rs1 Source operand 1.
+ * @return Result.
+ **************************************************************************/
+inline int32_t __attribute__ ((always_inline)) riscv_intrinsic_fmv_xw(int32_t rs1) {
+
+  return CUSTOM_INSTR_R2_TYPE(0b1110000, 0b00000, rs1, 0b000, 0b1010011);
+}
+
+
+/**********************************************************************//**
+ * Single-precision floating-point move integer value to floating-point register
+ *
+ * @param[in] rs1 Source operand 1.
+ * @return Result.
+ **************************************************************************/
+inline float __attribute__ ((always_inline)) riscv_intrinsic_fmv_wx(int32_t rs1) {
+
+  float_conv_t res;
+  res.binary_value = CUSTOM_INSTR_R2_TYPE(0b1111000, 0b00000, rs1, 0b000, 0b1010011);
+  return res.float_value;
+}
+
 
 /**********************************************************************//**
  * Single-precision floating-point addition
@@ -574,8 +638,8 @@ inline float __attribute__ ((always_inline)) riscv_intrinsic_fnmadds(float rs1, 
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fadds(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   float res = opa + opb;
 
@@ -584,7 +648,7 @@ float __attribute__ ((noinline)) riscv_emulate_fadds(float rs1, float rs2) {
     res = NAN;
   }
 
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -597,8 +661,8 @@ float __attribute__ ((noinline)) riscv_emulate_fadds(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fsubs(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   float res = opa - opb;
 
@@ -607,7 +671,7 @@ float __attribute__ ((noinline)) riscv_emulate_fsubs(float rs1, float rs2) {
     res = NAN;
   }
 
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -620,11 +684,11 @@ float __attribute__ ((noinline)) riscv_emulate_fsubs(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fmuls(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   float res = opa * opb;
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -637,8 +701,8 @@ float __attribute__ ((noinline)) riscv_emulate_fmuls(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fmins(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   union {
   uint32_t binary_value; /**< Access as native float */
@@ -678,8 +742,8 @@ float __attribute__ ((noinline)) riscv_emulate_fmins(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fmaxs(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   union {
   uint32_t binary_value; /**< Access as native float */
@@ -719,9 +783,9 @@ float __attribute__ ((noinline)) riscv_emulate_fmaxs(float rs1, float rs2) {
  **************************************************************************/
 uint32_t __attribute__ ((noinline)) riscv_emulate_fcvt_wus(float rs1) {
 
-  float opa = subnormal_flush(rs1);
+  float opa = (rs1);
 
-  return (uint32_t)roundf(opa);
+  return (uint32_t)rintf(opa);
 }
 
 
@@ -733,9 +797,9 @@ uint32_t __attribute__ ((noinline)) riscv_emulate_fcvt_wus(float rs1) {
  **************************************************************************/
 int32_t __attribute__ ((noinline)) riscv_emulate_fcvt_ws(float rs1) {
 
-  float opa = subnormal_flush(rs1);
+  float opa = (rs1);
 
-  return (int32_t)roundf(opa);
+  return (int32_t)rintf(opa);
 }
 
 
@@ -772,8 +836,8 @@ float __attribute__ ((noinline)) riscv_emulate_fcvt_sw(int32_t rs1) {
  **************************************************************************/
 uint32_t __attribute__ ((noinline)) riscv_emulate_feqs(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   if ((fpclassify(opa) == FP_NAN) || (fpclassify(opb) == FP_NAN)) {
     return 0;
@@ -800,8 +864,8 @@ uint32_t __attribute__ ((noinline)) riscv_emulate_feqs(float rs1, float rs2) {
  **************************************************************************/
 uint32_t __attribute__ ((noinline)) riscv_emulate_flts(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   if ((fpclassify(opa) == FP_NAN) || (fpclassify(opb) == FP_NAN)) {
     return 0;
@@ -825,8 +889,8 @@ uint32_t __attribute__ ((noinline)) riscv_emulate_flts(float rs1, float rs2) {
  **************************************************************************/
 uint32_t __attribute__ ((noinline)) riscv_emulate_fles(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   if ((fpclassify(opa) == FP_NAN) || (fpclassify(opb) == FP_NAN)) {
     return 0;
@@ -850,8 +914,8 @@ uint32_t __attribute__ ((noinline)) riscv_emulate_fles(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fsgnjs(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   int sign_1 = (int)signbit(opa);
   int sign_2 = (int)signbit(opb);
@@ -887,8 +951,8 @@ float __attribute__ ((noinline)) riscv_emulate_fsgnjs(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fsgnjns(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   int sign_1 = (int)signbit(opa);
   int sign_2 = (int)signbit(opb);
@@ -924,8 +988,8 @@ float __attribute__ ((noinline)) riscv_emulate_fsgnjns(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fsgnjxs(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   int sign_1 = (int)signbit(opa);
   int sign_2 = (int)signbit(opb);
@@ -960,7 +1024,7 @@ float __attribute__ ((noinline)) riscv_emulate_fsgnjxs(float rs1, float rs2) {
  **************************************************************************/
 uint32_t __attribute__ ((noinline)) riscv_emulate_fclasss(float rs1) {
 
-  float opa = subnormal_flush(rs1);
+  float opa = (rs1);
 
   union {
     uint32_t binary_value; /**< Access as native float */
@@ -1032,11 +1096,11 @@ uint32_t __attribute__ ((noinline)) riscv_emulate_fclasss(float rs1) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fdivs(float rs1, float rs2) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
+  float opa = (rs1);
+  float opb = (rs2);
 
   float res = opa / opb;
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -1048,10 +1112,10 @@ float __attribute__ ((noinline)) riscv_emulate_fdivs(float rs1, float rs2) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fsqrts(float rs1) {
 
-  float opa = subnormal_flush(rs1);
+  float opa = (rs1);
 
   float res = sqrtf(opa);
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -1067,12 +1131,12 @@ float __attribute__ ((noinline)) riscv_emulate_fsqrts(float rs1) {
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fmadds(float rs1, float rs2, float rs3) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
-  float opc = subnormal_flush(rs3);
+  float opa = (rs1);
+  float opb = (rs2);
+  float opc = (rs3);
 
   float res = (opa * opb) + opc;
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -1086,12 +1150,12 @@ float __attribute__ ((noinline)) riscv_emulate_fmadds(float rs1, float rs2, floa
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fmsubs(float rs1, float rs2, float rs3) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
-  float opc = subnormal_flush(rs3);
+  float opa = (rs1);
+  float opb = (rs2);
+  float opc = (rs3);
 
   float res = (opa * opb) - opc;
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -1105,12 +1169,12 @@ float __attribute__ ((noinline)) riscv_emulate_fmsubs(float rs1, float rs2, floa
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fnmsubs(float rs1, float rs2, float rs3) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
-  float opc = subnormal_flush(rs3);
+  float opa = (rs1);
+  float opb = (rs2);
+  float opc = (rs3);
 
   float res = -(opa * opb) + opc;
-  return subnormal_flush(res);
+  return (res);
 }
 
 
@@ -1124,12 +1188,12 @@ float __attribute__ ((noinline)) riscv_emulate_fnmsubs(float rs1, float rs2, flo
  **************************************************************************/
 float __attribute__ ((noinline)) riscv_emulate_fnmadds(float rs1, float rs2, float rs3) {
 
-  float opa = subnormal_flush(rs1);
-  float opb = subnormal_flush(rs2);
-  float opc = subnormal_flush(rs3);
+  float opa = (rs1);
+  float opb = (rs2);
+  float opc = (rs3);
 
   float res = -(opa * opb) - opc;
-  return subnormal_flush(res);
+  return (res);
 }
 
 

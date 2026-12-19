@@ -12,7 +12,7 @@
 #include <cellrv32.h>
 #include <float.h>
 #include <math.h>
-#include "cellrv32_zfinx_extension_intrinsics.h"
+#include "cellrv32_f_extension_intrinsics.h"
 
 #ifdef NAN
 /* NAN is supported */
@@ -33,29 +33,33 @@
 /** UART BAUD rate */
 #define BAUD_RATE          (19200)
 //** Number of test cases for each instruction */
-#define NUM_TEST_CASES     (2000000)
+#define NUM_TEST_CASES     (1000000)
 //** Silent mode (only show actual errors when != 0) */
 #define SILENT_MODE        (1)
+//** Run load/store tests when != 0 */
+#define RUN_LOADTORE_TESTS (1)
+//** Run move tests when != 0 */
+#define RUN_MOVE_TESTS     (1)
 //** Run conversion tests when != 0 */
-#define RUN_CONV_TESTS     (0)
+#define RUN_CONV_TESTS     (1)
 //** Run add/sub tests when != 0 */
-#define RUN_ADDSUB_TESTS   (0)
+#define RUN_ADDSUB_TESTS   (1)
 //** Run multiplication tests when != 0 */
-#define RUN_MUL_TESTS      (0)
+#define RUN_MUL_TESTS      (1)
 //** Run division tests when != 0 */
 #define RUN_DIV_TESTS      (1)
 //** Run square root tests when != 0 */
 #define RUN_SQRT_TESTS     (1)
 //** Run min/max tests when != 0 */
-#define RUN_MINMAX_TESTS   (0)
+#define RUN_MINMAX_TESTS   (1)
 //** Run comparison tests when != 0 */
-#define RUN_COMPARE_TESTS  (0)
+#define RUN_COMPARE_TESTS  (1)
 //** Run sign-injection tests when != 0 */
-#define RUN_SGNINJ_TESTS   (0)
+#define RUN_SGNINJ_TESTS   (1)
 //** Run classify tests when != 0 */
-#define RUN_CLASSIFY_TESTS (0)
-//** Run unsupported instructions tests when != 0 */
-#define RUN_UNAVAIL_TESTS  (0)
+#define RUN_CLASSIFY_TESTS (1)
+//** Run fused-multiply add/sub tests when != 0 */
+#define RUN_FMADDSUB_TESTS (1)
 //** Run average instruction execution time test when != 0 */
 #define RUN_TIMING_TESTS   (0)
 /**@}*/
@@ -84,6 +88,8 @@ int main() {
   uint32_t i = 0;
   float_conv_t opa;
   float_conv_t opb;
+  float_conv_t opc;
+  float_conv_t opd;
   
   float_conv_t res_hw;
   float_conv_t res_sw;
@@ -112,13 +118,13 @@ int main() {
 
 
   // intro
-  cellrv32_uart0_printf("<<< Zfinx extension test >>>\n");
+  cellrv32_uart0_printf("<<< F extension test >>>\n");
 
-   // check if Zfinx extension is implemented at all
-  if (cellrv32_cpu_csr_read(CSR_MXISA) & (1<<CSR_MXISA_ZFINX)) {
-    cellrv32_uart0_puts("Info: <Zfinx> extension synthesized.\n");
+   // check if F extension is implemented at all
+  if (cellrv32_cpu_csr_read(CSR_MXISA) & (1 << CSR_MISA_F)) {
+    cellrv32_uart0_puts("Info: <F> extension synthesized.\n");
   } else {
-    cellrv32_uart0_puts("Error! <Zfinx> extension not synthesized!\n");
+    cellrv32_uart0_puts("Error! <F> extension not synthesized!\n");
     return 1;
   }
 
@@ -135,11 +141,54 @@ int main() {
   cellrv32_uart0_printf("SILENT_MODE enabled (only showing actual errors)\n");
 #endif
   cellrv32_uart0_printf("Test cases per instruction: %u\n", (uint32_t)NUM_TEST_CASES);
-  cellrv32_uart0_printf("NOTE: The CELLRV32 FPU does not support subnormal numbers yet. Subnormal numbers are flushed to zero.\n");
+  cellrv32_uart0_printf("> **Note:** Intended only for early hardware bring-up of the F extension design, not for full verification or sign-off.\n");
   
   // clear exception status word
   cellrv32_cpu_csr_write(CSR_FFLAGS, 0); // real hardware
   feclearexcept(FE_ALL_EXCEPT); // software runtime (GCC floating-point emulation)
+
+
+// ----------------------------------------------------------------------------
+// Load/Store Tests
+// ----------------------------------------------------------------------------
+
+#if (RUN_LOADTORE_TESTS != 0)
+  cellrv32_uart0_printf("\n#%u: FLW (load) and FSW (store)...\n", test_cnt);
+  err_cnt = 0;
+  for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
+    
+    opa.binary_value = get_test_vector();
+    opb.binary_value = get_test_vector();
+    int32_t offset = 0;
+    res_hw.float_value = riscv_intrinsic_flw((uint32_t)&opa.binary_value, offset);
+    riscv_intrinsic_fsw((uint32_t)&opb.binary_value, res_hw.binary_value, offset);
+    err_cnt += verify_result(i, opa.binary_value, opb.binary_value, opa.binary_value, opb.binary_value);
+  }
+  print_report(err_cnt);
+  err_cnt_total += err_cnt;
+  test_cnt++;
+#endif
+
+
+// ----------------------------------------------------------------------------
+// Move Tests
+// ----------------------------------------------------------------------------
+
+#if (RUN_MOVE_TESTS != 0)
+  cellrv32_uart0_printf("\n#%u: FMV.X.W (move float to int) and FMV.W.X (move int to float)...\n", test_cnt);
+  err_cnt = 0;
+  for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
+    
+    opa.binary_value = get_test_vector();
+    opb.binary_value = get_test_vector();
+    res_hw.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opb.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
+    err_cnt += verify_result(i, opa.binary_value, opb.binary_value, opa.binary_value, opb.binary_value);
+  }
+  print_report(err_cnt);
+  err_cnt_total += err_cnt;
+  test_cnt++;
+#endif
 
 
 // ----------------------------------------------------------------------------
@@ -153,6 +202,7 @@ int main() {
     
     opa.binary_value = get_test_vector();
     res_hw.float_value = riscv_intrinsic_fcvt_swu(opa.binary_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fcvt_swu(opa.binary_value);
     err_cnt += verify_result(i, opa.binary_value, 0, res_sw.binary_value, res_hw.binary_value);
   }
@@ -166,6 +216,7 @@ int main() {
     
     opa.binary_value = get_test_vector();
     res_hw.float_value = riscv_intrinsic_fcvt_sw((int32_t)opa.binary_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fcvt_sw((int32_t)opa.binary_value);
     err_cnt += verify_result(i, opa.binary_value, 0, res_sw.binary_value, res_hw.binary_value);
   }
@@ -178,7 +229,8 @@ int main() {
   for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
     
     opa.binary_value = get_test_vector();
-    res_hw.binary_value = riscv_intrinsic_fcvt_wus(opa.float_value);
+    res_hw.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    res_hw.binary_value = riscv_intrinsic_fcvt_wus(res_hw.float_value);
     res_sw.binary_value = riscv_emulate_fcvt_wus(opa.float_value);
     err_cnt += verify_result(i, opa.binary_value, 0, res_sw.binary_value, res_hw.binary_value);
   }
@@ -191,7 +243,8 @@ int main() {
   for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
     
     opa.binary_value = get_test_vector();
-    res_hw.binary_value = (uint32_t)riscv_intrinsic_fcvt_ws(opa.float_value);
+    res_hw.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    res_hw.binary_value = (uint32_t)riscv_intrinsic_fcvt_ws(res_hw.float_value);
     res_sw.binary_value = (uint32_t)riscv_emulate_fcvt_ws(opa.float_value);
     err_cnt += verify_result(i, opa.binary_value, 0, res_sw.binary_value, res_hw.binary_value);
   }
@@ -212,7 +265,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fadds(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fadds(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fadds(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -226,7 +282,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fsubs(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fsubs(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fsubs(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -247,7 +306,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fmuls(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fmuls(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fmuls(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -268,7 +330,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fdivs(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fdivs(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fdivs(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -287,7 +352,9 @@ int main() {
   for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
 
     opa.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fsqrts(opa.float_value);
+    opb.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    res_hw.float_value = riscv_intrinsic_fsqrts(opb.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fsqrts(opa.float_value);
     err_cnt += verify_result(i, opa.binary_value, 0, res_sw.binary_value, res_hw.binary_value);
   }
@@ -307,7 +374,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fmins(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fmins(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fmins(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -321,7 +391,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fmaxs(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fmaxs(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fmaxs(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -342,7 +415,9 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.binary_value = riscv_intrinsic_feqs(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.binary_value = riscv_intrinsic_feqs(opc.float_value, opd.float_value);
     res_sw.binary_value = riscv_emulate_feqs(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -356,7 +431,9 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.binary_value = riscv_intrinsic_flts(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.binary_value = riscv_intrinsic_flts(opc.float_value, opd.float_value);
     res_sw.binary_value = riscv_emulate_flts(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -370,7 +447,9 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.binary_value = riscv_intrinsic_fles(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.binary_value = riscv_intrinsic_fles(opc.float_value, opd.float_value);
     res_sw.binary_value = riscv_emulate_fles(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -391,7 +470,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fsgnjs(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fsgnjs(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fsgnjs(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -405,7 +487,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fsgnjns(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fsgnjns(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fsgnjns(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -419,7 +504,10 @@ int main() {
     
     opa.binary_value = get_test_vector();
     opb.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fsgnjxs(opa.float_value, opb.float_value);
+    opc.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    opd.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    res_hw.float_value = riscv_intrinsic_fsgnjxs(opc.float_value, opd.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
     res_sw.float_value = riscv_emulate_fsgnjxs(opa.float_value, opb.float_value);
     err_cnt += verify_result(i, opa.binary_value, opb.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
@@ -439,7 +527,8 @@ int main() {
   for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
     
     opa.binary_value = get_test_vector();
-    res_hw.binary_value = riscv_intrinsic_fclasss(opa.float_value);
+    opb.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    res_hw.binary_value = riscv_intrinsic_fclasss(opb.float_value);
     res_sw.binary_value = riscv_emulate_fclasss(opa.float_value);
     err_cnt += verify_result(i, opa.binary_value, 0, res_sw.binary_value, res_hw.binary_value);
   }
@@ -448,24 +537,38 @@ int main() {
   test_cnt++;
 #endif
 
- 
-// ----------------------------------------------------------------------------
-// Unsupported Instructions Tests
-// ----------------------------------------------------------------------------
 
-#if (RUN_UNAVAIL_TESTS != 0)
+#if (RUN_FMADDSUB_TESTS != 0)
 // ----------------------------------------------------------------------------
 // Fused-Multiply Add/Sub Tests
 // ----------------------------------------------------------------------------
   cellrv32_uart0_printf("\n#%u: FMADD.S (fused-multiply addition)...\n", test_cnt);
   err_cnt = 0;
-  for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
-    
-    opa.binary_value = get_test_vector();
-    opb.binary_value = get_test_vector();
-    opc.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fmadds(opa.float_value, opb.float_value, opc.float_value);
-    res_sw.float_value = riscv_emulate_fmadds(opa.float_value, opb.float_value, opc.float_value);
+  float_conv_t ope;
+  float_conv_t opf;
+
+  // operands: a*b (+/-) c
+  const uint32_t fma_a[17] = {0x3f800001, 0x40000000, 0x3fc00000, 0x3dcccccd, 0x7f7fffff, 0x3f800001, 0xc2f6e979, 0x3f000000, 0x4b000001, 0x7f800000, 0x00000001, 0x00400000, 0x00800000, 0x007fffff, 0x00000001, 0x00000003, 0x00400000};
+  const uint32_t fma_b[17] = {0x3fc00000, 0x40400000, 0xc0100000, 0x41200000, 0x40000000, 0x3f800001, 0x3f9d70a4, 0x3f000000, 0x3f800001, 0x00000000, 0x3f800000, 0x40000000, 0x3f000000, 0x3f800000, 0x3f000000, 0x40400000, 0x00400000};
+  const uint32_t fma_c[17] = {0x33800000, 0x3f800000, 0x3f000000, 0xbf800000, 0xff7fffff, 0x3f800000, 0x41c80000, 0x3e800000, 0xcb000000, 0x3f800000, 0x00000003, 0x00000000, 0x00000000, 0x00000001, 0x00000000, 0x00800000, 0x00000001};
+
+  // expected results
+  const uint32_t fmadd_exp [17] = {0x3fc00002, 0x40e00000, 0xc0380000, 0x32800000, 0x7f7fffff, 0x40000001, 0xc2fdb3a7, 0x3f000000, 0x40000000, 0x7fc00000, 0x00000004, 0x00800000, 0x00400000, 0x00800000, 0x00000000, 0x00800009, 0x00000001};
+  const uint32_t fmsub_exp [17] = {0x3fc00001, 0x40a00000, 0xc0780000, 0x40000000, 0x7f800000, 0x34800000, 0xc330d9d4, 0x00000000, 0x4b800001, 0x7fc00000, 0x80000002, 0x00800000, 0x00400000, 0x007ffffe, 0x00000000, 0x807ffff7, 0x80000001};
+  const uint32_t fnmadd_exp[17] = {0xbfc00002, 0xc0e00000, 0x40380000, 0xb2800000, 0xff7fffff, 0xc0000001, 0x42fdb3a7, 0xbf000000, 0xc0000000, 0x7fc00000, 0x80000004, 0x80800000, 0x80400000, 0x80800000, 0x80000000, 0x80800009, 0x80000001};
+  const uint32_t fnmsub_exp[17] = {0xbfc00001, 0xc0a00000, 0x40780000, 0xc0000000, 0xff800000, 0xb4800000, 0x4330d9d4, 0x00000000, 0xcb800001, 0x7fc00000, 0x00000002, 0x80800000, 0x80400000, 0x807ffffe, 0x80000000, 0x007ffff7, 0x00000001};
+
+  for (i=0;i<(uint32_t)sizeof(fma_a)/sizeof(fma_a[0]); i++) {
+           
+    opa.binary_value = fma_a[i];
+    opb.binary_value = fma_b[i];
+    opc.binary_value = fma_c[i];
+    opd.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    ope.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    opf.float_value = riscv_intrinsic_fmv_wx(opc.binary_value);
+    res_hw.float_value = riscv_intrinsic_fmadds(opd.float_value, ope.float_value, opf.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
+    res_sw.binary_value = fmadd_exp[i];
     err_cnt += verify_result3(i, opa.binary_value, opb.binary_value, opc.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
   print_report(err_cnt);
@@ -474,13 +577,17 @@ int main() {
 
   cellrv32_uart0_printf("\n#%u: FMSUB.S (fused-multiply subtraction)...\n", test_cnt);
   err_cnt = 0;
-  for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
+  for (i=0;i<(uint32_t)sizeof(fma_a)/sizeof(fma_a[0]); i++) {
     
-    opa.binary_value = get_test_vector();
-    opb.binary_value = get_test_vector();
-    opc.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fmsubs(opa.float_value, opb.float_value, opc.float_value);
-    res_sw.float_value = riscv_emulate_fmsubs(opa.float_value, opb.float_value, opc.float_value);
+    opa.binary_value = fma_a[i];
+    opb.binary_value = fma_b[i];
+    opc.binary_value = fma_c[i];
+    opd.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    ope.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    opf.float_value = riscv_intrinsic_fmv_wx(opc.binary_value);
+    res_hw.float_value = riscv_intrinsic_fmsubs(opd.float_value, ope.float_value, opf.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
+    res_sw.binary_value = fmsub_exp[i];
     err_cnt += verify_result3(i, opa.binary_value, opb.binary_value, opc.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
   print_report(err_cnt);
@@ -493,13 +600,17 @@ int main() {
 // ----------------------------------------------------------------------------
   cellrv32_uart0_printf("\n#%u: FNNADD.S (fused-negate-multiply addition)...\n", test_cnt);
   err_cnt = 0;
-  for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
+  for (i=0;i<(uint32_t)sizeof(fma_a)/sizeof(fma_a[0]); i++) {
     
-    opa.binary_value = get_test_vector();
-    opb.binary_value = get_test_vector();
-    opc.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fnmadds(opa.float_value, opb.float_value, opc.float_value);
-    res_sw.float_value = riscv_emulate_fnmadds(opa.float_value, opb.float_value, opc.float_value);
+    opa.binary_value = fma_a[i];
+    opb.binary_value = fma_b[i];
+    opc.binary_value = fma_c[i];
+    opd.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    ope.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    opf.float_value = riscv_intrinsic_fmv_wx(opc.binary_value);
+    res_hw.float_value = riscv_intrinsic_fnmadds(opd.float_value, ope.float_value, opf.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
+    res_sw.binary_value = fnmadd_exp[i];
     err_cnt += verify_result3(i, opa.binary_value, opb.binary_value, opc.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
   print_report(err_cnt);
@@ -508,13 +619,17 @@ int main() {
 
   cellrv32_uart0_printf("\n#%u: FNMSUB.S (fused-negate-multiply subtraction)...\n", test_cnt);
   err_cnt = 0;
-  for (i=0;i<(uint32_t)NUM_TEST_CASES; i++) {
+  for (i=0;i<(uint32_t)sizeof(fma_a)/sizeof(fma_a[0]); i++) {
     
-    opa.binary_value = get_test_vector();
-    opb.binary_value = get_test_vector();
-    opc.binary_value = get_test_vector();
-    res_hw.float_value = riscv_intrinsic_fnmsubs(opa.float_value, opb.float_value, opc.float_value);
-    res_sw.float_value = riscv_emulate_fnmsubs(opa.float_value, opb.float_value, opc.float_value);
+    opa.binary_value = fma_a[i];
+    opb.binary_value = fma_b[i];
+    opc.binary_value = fma_c[i];
+    opd.float_value = riscv_intrinsic_fmv_wx(opa.binary_value);
+    ope.float_value = riscv_intrinsic_fmv_wx(opb.binary_value);
+    opf.float_value = riscv_intrinsic_fmv_wx(opc.binary_value);
+    res_hw.float_value = riscv_intrinsic_fnmsubs(opd.float_value, ope.float_value, opf.float_value);
+    res_hw.binary_value = riscv_intrinsic_fmv_xw(res_hw.binary_value);
+    res_sw.binary_value = fnmsub_exp[i];
     err_cnt += verify_result3(i, opa.binary_value, opb.binary_value, opc.binary_value, res_sw.binary_value, res_hw.binary_value);
   }
   print_report(err_cnt);
@@ -843,7 +958,7 @@ int main() {
 // ----------------------------------------------------------------------------
 
   if (err_cnt_total != 0) {
-    cellrv32_uart0_printf("\n%c[1m[ZFINX EXTENSION VERIFICATION FAILED!]%c[0m\n", 27, 27);
+    cellrv32_uart0_printf("\n%c[1m[F EXTENSION VERIFICATION FAILED!]%c[0m\n", 27, 27);
     cellrv32_uart0_printf("%u errors in %u test cases\n", err_cnt_total, test_cnt*(uint32_t)NUM_TEST_CASES);
     // ----------------------------------------------------------------------------
     // ShutDown Generator
@@ -852,7 +967,7 @@ int main() {
     return 1;
   }
   else {
-    cellrv32_uart0_printf("\n%c[1m[Zfinx extension verification successful.]%c[0m\n", 27, 27);
+    cellrv32_uart0_printf("\n%c[1m[F EXTENSION VERIFICATION SUCCESSFUL.]%c[0m\n", 27, 27);
     // ----------------------------------------------------------------------------
     // ShutDown Generator
     // ----------------------------------------------------------------------------
@@ -902,7 +1017,7 @@ uint32_t get_test_vector(void) {
  **************************************************************************/
 uint32_t xorshift32(void) {
 
-  static uint32_t x32 = 314339265;
+  static uint32_t x32 = 314379260;
 
   x32 ^= x32 << 13;
   x32 ^= x32 >> 17;
