@@ -87,7 +87,7 @@ module cellrv32_cpu_regfile #(
     generate
         if (CPU_EXTENSION_RISCV_E == 0) begin : reg_file_rv32i
             // sync read and write
-            always_ff @( posedge clk_i ) begin : rf_access
+            always_ff @( posedge clk_i or negedge rstn_i) begin : rf_access
                 if (rf_we == 1'b1) begin
                     reg_file[opa_addr[4:0]] <= rf_wdata;
                 end

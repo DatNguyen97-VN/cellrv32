@@ -7,7 +7,8 @@
 `endif // _INCL_DEFINITIONS
 
 module cellrv32_cpu_cp_fpu32_f2i #(
-    parameter XLEN = 32 // data path width
+    parameter int XLEN                  = 32,  // data path width
+    parameter bit FPU_SUBNORMAL_SUPPORT = 1'b1 // 1: subnormal inputs and RISC-V FCVT flags
 ) (
     /* control */
     input  logic       clk_i,      // global clock, rising edge
@@ -44,6 +45,8 @@ module cellrv32_cpu_cp_fpu32_f2i #(
         logic under;   // output in underflowing
         logic [31:0] result_tmp;
         logic [31:0] result;    
+        logic nv;      // invalid  (subnormal mode, held until next operation)
+        logic nx;      // inexact  (subnormal mode, held until next operation)
     } ctrl_t;
     ctrl_t ctrl;
 
@@ -82,6 +85,8 @@ module cellrv32_cpu_cp_fpu32_f2i #(
             sreg.int_data    <= '0;
             sreg.mant        <= '0;
             sreg.ext_s       <= 1'b0;
+            ctrl.nv          <= 1'b0;
+            ctrl.nx          <= 1'b0;
             done_o           <= 1'b0;
         end else begin
             /* default */
@@ -101,6 +106,8 @@ module cellrv32_cpu_cp_fpu32_f2i #(
                         ctrl.sign        <= sign_i;
                         ctrl.class_data  <= class_i;
                         sreg.mant        <= mantissa_i;
+                        ctrl.nv          <= 1'b0;
+                        ctrl.nx          <= 1'b0;
                         ctrl.state       <= S_PREPARE_F2I;
                     end
                 end
@@ -110,6 +117,7 @@ module cellrv32_cpu_cp_fpu32_f2i #(
                         sreg.int_data    <= '0;
                         ctrl.under       <= 1'b1; // this is an underflow!
                         ctrl.cnt         <= '0;
+                        if (FPU_SUBNORMAL_SUPPORT) sreg.mant <= '0; // only the sticky bit remains
                     end else if (ctrl.cnt == 126) begin // num < 1.0 but num >= 0.5
                         sreg.int_data    <= '0;
                         sreg.mant        <= {1'b1, sreg.mant[$bits(sreg.mant)-1:1]};
@@ -139,7 +147,12 @@ module cellrv32_cpu_cp_fpu32_f2i #(
                            ctrl.state <= S_NORMALIZE_BUSY;
                     end
                     // sticky bit is set if any of the bits below the guard and round bit is set
-                    sreg.ext_s <= |sreg.mant[$bits(sreg.mant)-3:0];
+                    if (!FPU_SUBNORMAL_SUPPORT)
+                        sreg.ext_s <= |sreg.mant[$bits(sreg.mant)-3:0];
+                    else if (ctrl.cnt < 126)
+                        sreg.ext_s <= |{ctrl.cnt, sreg.mant};
+                    else // bits below G/R are collected after the shifts; keep the bit dropped at 126
+                        sreg.ext_s <= (ctrl.cnt == 126) & sreg.mant[0];
                 end
                 // --------------------------------------------------------------
                 S_NORMALIZE_BUSY : begin // running normalization cycle
@@ -147,7 +160,7 @@ module cellrv32_cpu_cp_fpu32_f2i #(
                         // sticky bit is set if any of the bits below the guard and round bit is set
                         sreg.ext_s <= sreg.ext_s | (|sreg.mant[$bits(sreg.mant)-3:0]);
                         //
-                        if (ctrl.unsign == 1'b0) // signed conversion
+                        if (ctrl.unsign == 1'b0 && !FPU_SUBNORMAL_SUPPORT) // signed conversion
                             ctrl.over <= ctrl.over | sreg.int_data[$bits(sreg.int_data)-1]; // update overrun flag again to check for numerical overflow into sign bit
                         ctrl.state <= S_ROUND;
                     end else begin // shift left
@@ -160,6 +173,7 @@ module cellrv32_cpu_cp_fpu32_f2i #(
                 // --------------------------------------------------------------
                 S_ROUND : begin // rounding cycle
                     ctrl.rounded    <= ctrl.rounded | round.en;
+                    ctrl.nx         <= sreg.ext_g | sreg.ext_r | sreg.ext_s;
                     ctrl.over       <= ctrl.over | round.output_data[$bits(round.output_data)-1]; // overflow after rounding
                     ctrl.result_tmp <= round.output_data[$bits(round.output_data)-2:0];
                     ctrl.state      <= S_FINALIZE;
@@ -199,6 +213,45 @@ module cellrv32_cpu_cp_fpu32_f2i #(
                                 ctrl.result <= ctrl.result_tmp;
                         end
                     end
+                    /* subnormal mode: RISC-V result and flags (overrides the above) */
+                    if (FPU_SUBNORMAL_SUPPORT) begin
+                        if (ctrl.class_data[fp_class_snan_c] || ctrl.class_data[fp_class_qnan_c] ||
+                            ctrl.class_data[fp_class_pos_inf_c]) begin
+                            ctrl.result <= ctrl.unsign ? 32'hffffffff : 32'h7fffffff;
+                            ctrl.nv     <= 1'b1;
+                            ctrl.nx     <= 1'b0;
+                        end else if (ctrl.class_data[fp_class_neg_inf_c]) begin
+                            ctrl.result <= ctrl.unsign ? 32'h00000000 : 32'h80000000;
+                            ctrl.nv     <= 1'b1;
+                            ctrl.nx     <= 1'b0;
+                        end else if (ctrl.class_data[fp_class_neg_zero_c] || ctrl.class_data[fp_class_pos_zero_c]) begin
+                            ctrl.result <= 32'h00000000;
+                        end else if (ctrl.unsign) begin
+                            if (ctrl.sign && (ctrl.over || (ctrl.result_tmp != '0))) begin
+                                ctrl.result <= 32'h00000000;
+                                ctrl.nv     <= 1'b1;
+                                ctrl.nx     <= 1'b0;
+                            end else if (ctrl.over) begin
+                                ctrl.result <= 32'hffffffff;
+                                ctrl.nv     <= 1'b1;
+                                ctrl.nx     <= 1'b0;
+                            end else begin
+                                ctrl.result <= ctrl.result_tmp;
+                            end
+                        end else begin
+                            if (!ctrl.sign && (ctrl.over || ctrl.result_tmp[31])) begin
+                                ctrl.result <= 32'h7fffffff;
+                                ctrl.nv     <= 1'b1;
+                                ctrl.nx     <= 1'b0;
+                            end else if (ctrl.sign && (ctrl.over || (ctrl.result_tmp > 32'h80000000))) begin
+                                ctrl.result <= 32'h80000000;
+                                ctrl.nv     <= 1'b1;
+                                ctrl.nx     <= 1'b0;
+                            end else begin
+                                ctrl.result <= ctrl.sign ? (0 - ctrl.result_tmp) : ctrl.result_tmp;
+                            end
+                        end
+                    end
                     done_o     <= 1'b1;
                     ctrl.state <= S_IDLE;
                 end
@@ -214,11 +267,11 @@ module cellrv32_cpu_cp_fpu32_f2i #(
     assign result_o = ctrl.result;
 
     /* exception flags */
-    assign flags_o[fp_exc_nv_c] = ctrl.class_data[fp_class_snan_c] | ctrl.class_data[fp_class_qnan_c]; // invalid operation
+    assign flags_o[fp_exc_nv_c] = FPU_SUBNORMAL_SUPPORT ? ctrl.nv : (ctrl.class_data[fp_class_snan_c] | ctrl.class_data[fp_class_qnan_c]); // invalid operation
     assign flags_o[fp_exc_dz_c] = 1'b0; // divide by zero - not possible here
-    assign flags_o[fp_exc_of_c] = ctrl.over | ctrl.class_data[fp_class_pos_inf_c] | ctrl.class_data[fp_class_neg_inf_c]; // overflow
-    assign flags_o[fp_exc_uf_c] = ctrl.under; // underflow
-    assign flags_o[fp_exc_nx_c] = ctrl.rounded; // inexact if result was rounded
+    assign flags_o[fp_exc_of_c] = !FPU_SUBNORMAL_SUPPORT & (ctrl.over | ctrl.class_data[fp_class_pos_inf_c] | ctrl.class_data[fp_class_neg_inf_c]); // overflow
+    assign flags_o[fp_exc_uf_c] = !FPU_SUBNORMAL_SUPPORT & ctrl.under; // underflow
+    assign flags_o[fp_exc_nx_c] = FPU_SUBNORMAL_SUPPORT ? ctrl.nx : ctrl.rounded; // inexact if result was rounded
 
     // Rounding ----------------------------------------------------------------------------------
     // -------------------------------------------------------------------------------------------

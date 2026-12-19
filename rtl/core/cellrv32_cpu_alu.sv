@@ -18,7 +18,7 @@ module cellrv32_cpu_alu #(
     parameter int CPU_EXTENSION_RISCV_M      = 0, // implement mul/div extension?
     parameter int CPU_EXTENSION_RISCV_V      = 0, // implement vector extension?
     parameter int CPU_EXTENSION_RISCV_Zmmul  = 0, // implement multiply-only M sub-extension?
-    parameter int CPU_EXTENSION_RISCV_Zfinx  = 0, // implement 32-bit floating-point extension (using INT reg!)
+    parameter int CPU_EXTENSION_RISCV_F  = 0, // implement 32-bit floating-point extension (using INT reg!)
     parameter int CPU_EXTENSION_RISCV_Zhinx  = 0, // implement 16-bit floating-point extension (using INT reg!)
     parameter int CPU_EXTENSION_RISCV_Zxcfu  = 0, // implement custom (instr.) functions unit?
     parameter int CPU_EXTENSION_RISCV_Zicond = 0, // implement conditional operations extension?
@@ -35,6 +35,9 @@ module cellrv32_cpu_alu #(
     input  logic [XLEN-1:0] rs1_i,       // rf source 1
     input  logic [XLEN-1:0] rs2_i,       // rf source 2
     input  logic [XLEN-1:0] rs3_i,       // rf source 3
+    input  logic [XLEN-1:0] frs1_i,      // fp rf source 1
+    input  logic [XLEN-1:0] frs2_i,      // fp rf source 2
+    input  logic [XLEN-1:0] frs3_i,      // fp rf source 3
     input  logic [XLEN-1:0] rs4_i,       // rf source 4
     input  logic [XLEN-1:0] pc_i,        // current PC
     input  logic [XLEN-1:0] imm_i,       // immediate
@@ -58,6 +61,13 @@ module cellrv32_cpu_alu #(
     logic [XLEN:0]   cmp_rs1;
     logic [XLEN:0]   cmp_rs2;
     logic [1:0]      cmp; // comparator status
+
+    /* floating-point operands ('F' extension) */
+    logic [XLEN-1:0] fpu_rs1;      // FPU operand 1 (FP rf, or int rf for FCVT.S.W[U] / FMV.W.X)
+    logic [XLEN-1:0] fpu_rs2;      // FPU operand 2
+    logic [XLEN-1:0] fpu_rs3;      // FPU operand 3
+    logic [1:0]      fpu_cmp;      // FP comparator status (signed compare of raw bits, as the FPU expects)
+    logic            fpu_rs1_int;  // FPU operand 1 comes from the integer register file
 
     /* operands */
     logic [XLEN-1:0] opa;
@@ -93,6 +103,16 @@ module cellrv32_cpu_alu #(
     assign cmp[cmp_equal_c] = (rs1_i == rs2_i) ? 1'b1 : 1'b0;
     assign cmp[cmp_less_c]  = (signed'(cmp_rs1) < signed'(cmp_rs2)) ? 1'b1 : 1'b0;  // signed or unsigned comparison
     assign cmp_o            = cmp;
+
+    // FPU operand select ('F' extension) --------------------------------------------------------
+    // -------------------------------------------------------------------------------------------
+    assign fpu_rs1_int = (ctrl_i.ir_opcode == opcode_fop_c) &&
+                         ((ctrl_i.ir_funct12[11:7] == 5'b11010) || (ctrl_i.ir_funct12[11:7] == 5'b11110)); // FCVT.S.W[U], FMV.W.X
+    assign fpu_rs1 = fpu_rs1_int ? rs1_i : frs1_i;
+    assign fpu_rs2 = frs2_i;
+    assign fpu_rs3 = frs3_i;
+    assign fpu_cmp[cmp_equal_c] = (fpu_rs1 == fpu_rs2) ? 1'b1 : 1'b0;
+    assign fpu_cmp[cmp_less_c]  = (signed'(fpu_rs1) < signed'(fpu_rs2)) ? 1'b1 : 1'b0;
 
     // ALU Input Operand Select ------------------------------------------------------------------
     // -------------------------------------------------------------------------------------------
@@ -336,10 +356,10 @@ module cellrv32_cpu_alu #(
     endgenerate
 
     // --------------------------------------------------------------------------------------------
-    // Co-Processor 3: Single-Precision Floating-Point Unit ('Zfinx' Extension) ------------------
+    // Co-Processor 3: Single-Precision Floating-Point Unit ('F' Extension) ------------------
     // -------------------------------------------------------------------------------------------
     generate
-       if (CPU_EXTENSION_RISCV_Zfinx == 1'b1) begin : cellrv32_cpu_cp_fpu32_inst_ON
+       if (CPU_EXTENSION_RISCV_F == 1'b1) begin : cellrv32_cpu_cp_fpu32_inst_ON
            cellrv32_cpu_cp_fpu32 #(
                .XLEN (XLEN)
            ) cellrv32_cpu_cp_fpu32_inst (
@@ -349,10 +369,10 @@ module cellrv32_cpu_alu #(
                .ctrl_i   (ctrl_i                   ), // main control bus
                .start_i  (cp_start[cp_sel_fpu32_c] ), // trigger operation
                /* data input */
-               .cmp_i    (cmp                      ), // comparator status
-               .rs1_i    (rs1_i                    ), // rf source 1
-               .rs2_i    (rs2_i                    ), // rf source 2
-               .rs3_i    (rs3_i                    ), // rf source 3
+               .cmp_i    (fpu_cmp                  ), // FP comparator status
+               .rs1_i    (fpu_rs1                  ), // fp/int rf source 1
+               .rs2_i    (fpu_rs2                  ), // fp rf source 2
+               .rs3_i    (fpu_rs3                  ), // fp rf source 3
                /* result and status */
                .res_o    (cp_result[cp_sel_fpu32_c]), // operation result
                .fflags_o (fpu32_flags              ), // exception flags
@@ -362,7 +382,7 @@ module cellrv32_cpu_alu #(
     endgenerate
 
     generate
-       if (CPU_EXTENSION_RISCV_Zfinx == 1'b0) begin : cellrv32_cpu_cp_fpu32_inst_OFF
+       if (CPU_EXTENSION_RISCV_F == 1'b0) begin : cellrv32_cpu_cp_fpu32_inst_OFF
            assign cp_result[cp_sel_fpu32_c] = '0;
            assign fpu32_flags               = '0;
            assign cp_valid[cp_sel_fpu32_c]  = 1'b0;

@@ -8,16 +8,19 @@
   import cellrv32_package::*;
 `endif // _INCL_DEFINITIONS
 
-module cellrv32_cpu_cp_fpu32_normalizer (
+module cellrv32_cpu_cp_fpu32_normalizer #(
+    parameter bit FPU_SUBNORMAL_SUPPORT = 1'b0 // 1: gradual underflow
+) (
     /* control */
     input logic       clk_i,      // global clock, rising edge
     input logic       rstn_i,     // global reset, low-active, async
     input logic       start_i,    // trigger operation
     input logic [2:0] rmode_i,    // rounding mode
     input logic       funct_i,    // operating mode (0=norm&round, 1=int-to-float)
+    input logic       fused_i,    // FMA result: use the gradual-underflow path
     /* input */
     input logic        sign_i,     // sign
-    input logic [8:0]  exponent_i, // extended exponent
+    input logic [9:0]  exponent_i, // extended exponent (two's complement in subnormal mode)
     input logic [47:0] mantissa_i, // extended mantissa
     input logic [31:0] integer_i,  // int input
     input logic [9:0]  class_i,    // input number class
@@ -37,13 +40,17 @@ module cellrv32_cpu_cp_fpu32_normalizer (
                               S_NORMALIZE_BUSY, 
                               S_ROUND, 
                               S_CHECK, 
-                              S_FINALIZE } ctrl_engine_state_t;
+                              S_FINALIZE,
+                              S_SUB_NORM,   // subnormal mode: align to exponent >= 1
+                              S_SUB_ROUND   // subnormal mode: single rounding & pack
+                            } ctrl_engine_state_t;
     
     typedef struct {
         ctrl_engine_state_t state; // current state
         logic norm_r; // normalization round 0 or 1
-        logic [8:0] cnt; // interation counter/exponent (incl. overflow)
-        logic [8:0] cnt_pre; 
+        logic [9:0] cnt; // interation counter/exponent (incl. overflow)
+        logic [9:0] cnt_pre; 
+        logic not_tiny; // tininess after rounding (subnormal mode)
         logic cnt_of;  // counter overflow
         logic cnt_uf;  // counter underflow
         logic rounded; // output is rounded
@@ -75,6 +82,14 @@ module cellrv32_cpu_cp_fpu32_normalizer (
     } round_t;
     round_t round;
 
+    /* gradual-underflow/single-rounding path */
+    logic ieee;
+    assign ieee = FPU_SUBNORMAL_SUPPORT | fused_i;
+
+    /* subnormal mode: final exponent, inexact and overflow behavior (assigned below) */
+    logic [9:0] sub_exp;
+    logic       sub_nx, sub_to_max;
+
     // Control Engine ----------------------------------------------------------------------------
     // -------------------------------------------------------------------------------------------
     always_ff @( posedge clk_i or negedge rstn_i ) begin : ctrl_engine
@@ -83,6 +98,7 @@ module cellrv32_cpu_cp_fpu32_normalizer (
            ctrl.norm_r     <= 1'b0;
            ctrl.cnt        <= '0;
            ctrl.cnt_pre    <= '0;
+           ctrl.not_tiny   <= 1'b0;
            ctrl.cnt_of     <= 1'b0;
            ctrl.cnt_uf     <= 1'b0;
            ctrl.rounded    <= 1'b0;
@@ -120,6 +136,7 @@ module cellrv32_cpu_cp_fpu32_normalizer (
                     ctrl.rounded <= 1'b0; // not rounded yet
                     ctrl.cnt_of  <= 1'b0;
                     ctrl.cnt_uf  <= 1'b0;
+                    ctrl.not_tiny <= 1'b0;
                     //
                     if (start_i == 1'b1) begin
                         ctrl.cnt        <= exponent_i;
@@ -151,7 +168,7 @@ module cellrv32_cpu_cp_fpu32_normalizer (
                         ctrl.class_data[fp_class_pos_zero_c] <= 1'b1;
                         ctrl.state <= S_FINALIZE;
                     end else begin
-                        ctrl.state <= S_NORMALIZE_BUSY;
+                        ctrl.state <= ieee ? S_SUB_NORM : S_NORMALIZE_BUSY;
                     end
                 end
                 // --------------------------------------------------------------
@@ -174,8 +191,22 @@ module cellrv32_cpu_cp_fpu32_normalizer (
                          ctrl.flags[fp_exc_of_c] || // overflow
                          ctrl.flags[fp_exc_nv_c]) == 1'b1) begin // invalid
                         ctrl.state <= S_FINALIZE;
-                    end else begin
+                    end else if (!ieee) begin
                         ctrl.state <= S_PREPARE_SHIFT;
+                    end else if (mantissa_i == '0) begin // exact cancellation: +0, or -0 when rounding down
+                        if (rmode_i == 3'b010) ctrl.class_data[fp_class_neg_zero_c] <= 1'b1;
+                        else                   ctrl.class_data[fp_class_pos_zero_c] <= 1'b1;
+                        ctrl.state <= S_FINALIZE;
+                    end else begin
+                        if ($signed(ctrl.cnt) < -10'sd25) begin // far below the smallest subnormal: sticky only
+                            sreg.upper <= '0;
+                            sreg.lower <= '0;
+                            sreg.ext_g <= 1'b0;
+                            sreg.ext_r <= 1'b0;
+                            sreg.ext_s <= 1'b1;
+                            ctrl.cnt   <= 10'd1;
+                        end
+                        ctrl.state <= S_SUB_NORM;
                     end
                 end
                 // --------------------------------------------------------------
@@ -289,6 +320,51 @@ module cellrv32_cpu_cp_fpu32_normalizer (
                     ctrl.state <= S_IDLE;
                 end
                 // --------------------------------------------------------------
+                // subnormal mode: shift until 1.x, but never let the exponent drop below 1
+                S_SUB_NORM : begin
+                    if ((|sreg.upper[31:1]) || ($signed(ctrl.cnt) < 10'sd1)) begin // shift right
+                        // would rounding with unbounded exponent reach the smallest normal number?
+                        if ((ctrl.cnt == '0) && (sreg.upper == 32'd1) && (&sreg.lower) && round.en)
+                            ctrl.not_tiny <= 1'b1;
+                        ctrl.cnt   <= ctrl.cnt + 1'b1;
+                        sreg.upper <= {1'b0, sreg.upper[31:1]};
+                        sreg.lower <= {sreg.upper[0], sreg.lower[22:1]};
+                        sreg.ext_g <= sreg.lower[0];
+                        sreg.ext_r <= sreg.ext_g;
+                        sreg.ext_s <= sreg.ext_r | sreg.ext_s;
+                    end else if ((!sreg.upper[0]) && ($signed(ctrl.cnt) > 10'sd1)) begin // shift left
+                        ctrl.cnt   <= ctrl.cnt - 1'b1;
+                        sreg.upper <= {sreg.upper[30:0], sreg.lower[22]};
+                        sreg.lower <= {sreg.lower[21:0], sreg.ext_g};
+                        sreg.ext_g <= sreg.ext_r;
+                        sreg.ext_r <= sreg.ext_s;
+                    end else begin
+                        ctrl.state <= S_SUB_ROUND;
+                    end
+                end
+                // --------------------------------------------------------------
+                // subnormal mode: round once, check overflow/underflow and pack
+                S_SUB_ROUND : begin
+                    if ($signed(sub_exp) >= 10'sd255) begin // overflow: infinity or max. finite
+                        ctrl.res_exp <= sub_to_max ? 8'hfe : 8'hff;
+                        ctrl.res_man <= sub_to_max ? '1 : '0;
+                        ctrl.flags[fp_exc_of_c] <= 1'b1;
+                        ctrl.flags[fp_exc_nx_c] <= 1'b1;
+                    end else begin
+                        ctrl.res_exp <= (|round.output_data[24:23]) ? sub_exp[7:0] : 8'h00;
+                        ctrl.res_man <= round.output_data[22:0];
+                        ctrl.flags[fp_exc_nx_c] <= sub_nx;
+                        ctrl.flags[fp_exc_uf_c] <= sub_nx & (~sreg.upper[0]) & (~ctrl.not_tiny);
+                        /* FMA without subnormal support: flush a subnormal result to zero */
+                        if (!FPU_SUBNORMAL_SUPPORT && (round.output_data[24:23] == 2'b00)) begin
+                            ctrl.res_man <= '0;
+                            ctrl.flags[fp_exc_uf_c] <= 1'b1;
+                            ctrl.flags[fp_exc_nx_c] <= 1'b1;
+                        end
+                    end
+                    done_o     <= 1'b1;
+                    ctrl.state <= S_IDLE;
+                end
                 // --------------------------------------------------------------
                 default: begin // undefined
                     ctrl.state <= S_IDLE;
@@ -296,6 +372,12 @@ module cellrv32_cpu_cp_fpu32_normalizer (
             endcase
         end
     end : ctrl_engine
+
+    /* subnormal mode: final exponent, inexact and overflow behavior */
+    assign sub_exp    = ctrl.cnt + {9'd0, round.output_data[24]};
+    assign sub_nx     = sreg.ext_g | sreg.ext_r | sreg.ext_s;
+    assign sub_to_max = (rmode_i == 3'b001) || ((rmode_i == 3'b010) && !ctrl.res_sgn) ||
+                        ((rmode_i == 3'b011) && ctrl.res_sgn);
 
     /* stop shifting when normalized */
     assign sreg.done = (((|sreg.upper[$bits(sreg.upper)-1:1]) == 1'b0) &&

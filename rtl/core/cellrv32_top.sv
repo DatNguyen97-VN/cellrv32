@@ -39,10 +39,10 @@ module cellrv32_top #(
     parameter logic CPU_EXTENSION_RISCV_M        = 1'b0,  // implement mul/div extension?
     parameter logic CPU_EXTENSION_RISCV_U        = 1'b0,  // implement user mode extension?
     parameter logic CPU_EXTENSION_RISCV_V        = 1'b0,  // implement vector extension?
-    parameter logic CPU_EXTENSION_RISCV_Zfinx    = 1'b0,  // implement 32-bit floating-point extension (using INT regs!)
+    parameter logic CPU_EXTENSION_RISCV_F        = 1'b0,  // implement 32-bit floating-point extension (using INT regs!)
     parameter logic CPU_EXTENSION_RISCV_Zhinx    = 1'b0,  // implement 16-bit floating-point extension (using INT regs!)
-    parameter logic CPU_EXTENSION_RISCV_Zicsr    = 1'b1,   // implement CSR system?
-    parameter logic CPU_EXTENSION_RISCV_Zicntr   = 1'b1,   // implement base counters?
+    parameter logic CPU_EXTENSION_RISCV_Zicsr    = 1'b1,  // implement CSR system?
+    parameter logic CPU_EXTENSION_RISCV_Zicntr   = 1'b1,  // implement base counters?
     parameter logic CPU_EXTENSION_RISCV_Zicond   = 1'b0,  // implement conditional operations extension?
     parameter logic CPU_EXTENSION_RISCV_Zihpm    = 1'b0,  // implement hardware performance monitors?
     parameter logic CPU_EXTENSION_RISCV_Zifencei = 1'b0,  // implement instruction stream sync.?
@@ -100,7 +100,7 @@ module cellrv32_top #(
     parameter int     IO_UART1_TX_FIFO  = 1,      // TX fifo depth, has to be a power of two, min 1
     parameter logic   IO_SPI_EN         = 1'b0,   // implement serial peripheral interface (SPI)?
     parameter int     IO_SPI_FIFO       = 1,      // SPI RTX fifo depth, has to be a power of two, min 1
-    parameter logic   IO_SDI_EN         = 1'b1,   // implement serial data interface (SDI)?
+    parameter logic   IO_SDI_EN         = 1'b0,   // implement serial data interface (SDI)?
     parameter int     IO_SDI_FIFO       = 0,      // SDI RTX fifo depth, has to be zero or a power of two
     parameter logic   IO_TWI_EN         = 1'b0,   // implement two-wire interface (TWI)?
     parameter int     IO_PWM_NUM_CH     = 0,      // number of PWM channels to implement (0..12); 0 = disabled
@@ -459,11 +459,12 @@ module cellrv32_top #(
             /* external reset */
             rstn_ext_sreg <= {rstn_ext_sreg[$bits(rstn_ext_sreg)-2 : 0], 1'b1}; // active for at least <rstn_ext_sreg'size> clock cycles
             /* internal reset */
-            if ((rstn_wdt == 1'b0) || (dci_ndmrstn == 1'b0)) // sync reset sources
+            if ((rstn_wdt == 1'b0) || (dci_ndmrstn == 1'b0)) begin // sync reset sources
                rstn_int_sreg <= '0;
-            else
+            end else begin
                rstn_int_sreg <= {rstn_int_sreg[$bits(rstn_int_sreg)-2 : 0], 1'b1}; // active for at least <rstn_int_sreg'size> clock cycles
-            
+            end
+
             /* reset nets */
             rstn_ext <= &(rstn_ext_sreg); // external reset (via reset pin)
             rstn_int <= &(rstn_int_sreg); // internal reset (via reset pin, WDT or OCD)
@@ -550,7 +551,7 @@ module cellrv32_top #(
         .CPU_EXTENSION_RISCV_M       (CPU_EXTENSION_RISCV_M),        // implement mul/div extension?
         .CPU_EXTENSION_RISCV_U       (CPU_EXTENSION_RISCV_U),        // implement user mode extension?
         .CPU_EXTENSION_RISCV_V       (CPU_EXTENSION_RISCV_V),        // implement vector extension?
-        .CPU_EXTENSION_RISCV_Zfinx   (CPU_EXTENSION_RISCV_Zfinx),    // implement 32-bit floating-point extension (using INT reg!)
+        .CPU_EXTENSION_RISCV_F       (CPU_EXTENSION_RISCV_F),        // implement 32-bit floating-point extension
         .CPU_EXTENSION_RISCV_Zhinx   (CPU_EXTENSION_RISCV_Zhinx),    // implement 16-bit floating-point extension (using INT reg!)
         .CPU_EXTENSION_RISCV_Zicsr   (CPU_EXTENSION_RISCV_Zicsr),    // implement CSR system?
         .CPU_EXTENSION_RISCV_Zicntr  (CPU_EXTENSION_RISCV_Zicntr),   // implement base counters?

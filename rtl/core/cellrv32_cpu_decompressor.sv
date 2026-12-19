@@ -93,6 +93,8 @@ module cellrv32_cpu_decompressor #(
                         // C.FLW
                         if ((ci_instr16_i[ci_funct3_lsb_c] == 1'b1) && (FPU_ENABLE == 0)) begin
                             ci_illegal_o = 1'b1;
+                        end else if (ci_instr16_i[ci_funct3_lsb_c] == 1'b1) begin // FLW/FSW encoding (F extension): funct3 = 010, FP opcode
+                            ci_instr32_o[instr_opcode_msb_c : instr_opcode_lsb_c] = opcode_vload_c;
                         end
                     end
                     // ------------------------------------------------------------------------------------------------------------
@@ -112,6 +114,8 @@ module cellrv32_cpu_decompressor #(
                         //
                         if ((ci_instr16_i[ci_funct3_lsb_c] == 1'b1) && (FPU_ENABLE == 0)) begin
                             ci_illegal_o = 1'b1;
+                        end else if (ci_instr16_i[ci_funct3_lsb_c] == 1'b1) begin // FLW/FSW encoding (F extension): funct3 = 010, FP opcode
+                            ci_instr32_o[instr_opcode_msb_c : instr_opcode_lsb_c] = opcode_vstore_c;
                         end
                     end
                     // ------------------------------------------------------------------------------------------------------------
@@ -359,6 +363,8 @@ module cellrv32_cpu_decompressor #(
                         // C.FLWSP
                         if ((ci_instr16_i[ci_funct3_lsb_c] == 1'b1) && (FPU_ENABLE == 0)) begin
                             ci_illegal_o = 1'b1;
+                        end else if (ci_instr16_i[ci_funct3_lsb_c] == 1'b1) begin // FLW/FSW encoding (F extension): funct3 = 010, FP opcode
+                            ci_instr32_o[instr_opcode_msb_c : instr_opcode_lsb_c] = opcode_vload_c;
                         end
                     end
                     // ------------------------------------------------------------------------------------------------------------
@@ -380,6 +386,8 @@ module cellrv32_cpu_decompressor #(
                         // C.FSWSP
                         if ((ci_instr16_i[ci_funct3_lsb_c] == 1'b1) && (FPU_ENABLE == 0)) begin
                             ci_illegal_o = 1'b1;
+                        end else if (ci_instr16_i[ci_funct3_lsb_c] == 1'b1) begin // FLW/FSW encoding (F extension): funct3 = 010, FP opcode
+                            ci_instr32_o[instr_opcode_msb_c : instr_opcode_lsb_c] = opcode_vstore_c;
                         end
                     end
                     // ------------------------------------------------------------------------------------------------------------
@@ -426,4 +434,4 @@ module cellrv32_cpu_decompressor #(
             end
         endcase
     end
-endmodule
+endmodule

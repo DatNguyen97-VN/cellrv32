@@ -42,15 +42,6 @@ package cellrv32_package;
 `else // _QUARTUS_IGNORE_INCLUDES
   localparam logic is_simulation_c = 1'b0; // seems like we're on real hardware
 `endif
-// pragma translate_off
-// synthesis translate_off
-// synthesis synthesis_off
-// RTL_SYNTHESIS OFF
-//  or true // this MIGHT be a simulation
-// RTL_SYNTHESIS ON
-// synthesis synthesis_on
-// synthesis translate_on
-// pragma translate_on
 
 // ****************************************************************************************************************************
 // Custom Types and Functions
@@ -174,18 +165,6 @@ package cellrv32_package;
   localparam int          sdi_size_c           = 2*4; // module's address space size in bytes
   localparam logic [31:0] sdi_ctrl_addr_c      = 32'hffffff00;
   localparam logic [31:0] sdi_rtx_addr_c       = 32'hffffff04;
-
-  // reserved --
-//const reserved_base_c      : std_ulogic_vector(31 downto 0) := x"ffffff08"; // base address
-//const reserved_size_c      : natural := 2*4; // module's address space size in bytes
-
-  // reserved --
-//const reserved_base_c      : std_ulogic_vector(31 downto 0) := x"ffffff10"; // base address
-//const reserved_size_c      : natural := 4*4; // module's address space size in bytes
-
-  // reserved --
-//const reserved_base_c      : std_ulogic_vector(31 downto 0) := x"ffffff20"; // base address
-//const reserved_size_c      : natural := 8*4; // module's address space size in bytes
 
   // Execute In-Place Module (XIP) --
   localparam logic [31:0] xip_base_c          = 32'hffffff40; // base address
@@ -482,8 +461,12 @@ package cellrv32_package;
   // formats --
   const logic [1:0] float_single_c    = 2'b00; // single-precision (32-bit)
   const logic [1:0] float_half_c      = 2'b10; // half-precision (16-bit)
-//const float_double_c : std_ulogic_vector(1 downto 0) := "01"; // double-precision (64-bit)
-//const float_quad_c   : std_ulogic_vector(1 downto 0) := "11"; // quad-precision (128-bit)
+
+  // Fused Multiply-Add (FMA) Opcodes
+  const logic [6:0] opcode_fmadd_c  = 7'b1000011; // fused multiply-add
+  const logic [6:0] opcode_fmsub_c  = 7'b1000111; // fused multiply-subtract
+  const logic [6:0] opcode_fnmadd_c = 7'b1001111; // fused negative multiply-add
+  const logic [6:0] opcode_fnmsub_c = 7'b1001011; // fused negative multiply-subtract
 
   // number class flags --
   const int fp_class_neg_inf_c    = 0; // negative infinity
@@ -785,7 +768,8 @@ package cellrv32_package;
   // -------------------------------------------------------------------------------------------
    typedef struct packed {
      /* register file */
-     logic        rf_wb_en;      // write back enable
+     logic        rf_wb_en;      // write back enable (integer RF)
+     logic        frf_wb_en;     // write back enable (floating-point RF, 'F' extension)
      logic [4:0]  rf_rs1;        // source register 1 address
      logic [4:0]  rf_rs2;        // source register 2 address
      logic [4:0]  rf_rs3;        // source register 3 address
@@ -822,6 +806,7 @@ package cellrv32_package;
   // control bus reset initializer --
    const ctrl_bus_t ctrl_bus_zero_c = '{
      rf_wb_en     : '0,
+     frf_wb_en    : '0,
      rf_rs1       : '0,
      rf_rs2       : '0,
      rf_rs3       : '0,
