@@ -6,10 +6,10 @@
 // # and stores the results back in the unified buffer.                                                 #
 // # Instructions will be executed delayed, so a previous matrix multiply can be finished just in time. #
 // # ************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
 module cellrv32_tpu_activation_control #(
     parameter int MATRIX_WIDTH = 14

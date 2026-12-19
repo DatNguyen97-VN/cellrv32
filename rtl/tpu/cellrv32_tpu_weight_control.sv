@@ -6,10 +6,10 @@
 // # If the control unit gets to the end of the preweight registers of the matrix multiply unit,        #
 // # it restarts loading the next batch of values.                                                      #
 // # ************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
 module cellrv32_tpu_weight_control #(
     parameter MATRIX_WIDTH = 14

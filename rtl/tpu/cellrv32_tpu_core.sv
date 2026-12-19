@@ -3,17 +3,16 @@
 // # ************************************************************************************************** #
 // # The NPU core includes all components necessary for calculation and controlling.                    #
 // # ************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
-module cellrv32_tpu_core
-#(
+module cellrv32_tpu_core #(
     parameter int MATRIX_WIDTH         = 14   , // The width (number of rows/columns) of the Matrix Multiply Unit and its data busses; determines parallelism of systolic array.
     parameter int WEIGHT_BUFFER_DEPTH  = 32768, // Number of addressable rows in the weight buffer (SRAM depth); sets maximum number of storable weight tiles.
     parameter int UNIFIED_BUFFER_DEPTH = 4096   // Number of addressable rows in the unified buffer (SRAM depth); holds input activations and accumulator output data.
-)(
+) (
     // -------------------------------------------------------------------------
     // Global signals
     // -------------------------------------------------------------------------

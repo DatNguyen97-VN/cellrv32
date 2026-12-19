@@ -6,10 +6,10 @@
 // # The second register is used for multiplication with the input register. The product is added to the LAST_SUM input,#
 // # which defines the PARTIAL_SUM output register.                                                                     #
 // # ****************************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
 module cellrv32_tpu_macc #(
     parameter int LAST_SUM_WIDTH    = 0,

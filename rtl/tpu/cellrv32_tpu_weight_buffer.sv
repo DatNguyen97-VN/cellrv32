@@ -5,10 +5,10 @@
 // # The buffer can store data from the master (host system). The stored data can then be               #
 // # used for matrix multiplies.                                                                        #
 // # ************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
 module cellrv32_tpu_weight_buffer #(
     parameter int MATRIX_WIDTH = 14,

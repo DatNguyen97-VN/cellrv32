@@ -4,10 +4,10 @@
 // # This component includes accumulator register file. Registers are accumulated or overwritten.       #
 // # The register file consists of block RAM, which is redundant for a separate accumulation port.      #
 // # ************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
 module cellrv32_tpu_register_file #(
     parameter int MATRIX_WIDTH   = 14,

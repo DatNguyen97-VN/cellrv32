@@ -19,7 +19,7 @@ module cellrv32_test_setup_bootloader #(
     parameter CPU_EXTENSION_RISCV_E        = false,
     parameter CPU_EXTENSION_RISCV_M        = true,
     parameter CPU_EXTENSION_RISCV_U        = true,
-    parameter CPU_EXTENSION_RISCV_V        = true,
+    parameter CPU_EXTENSION_RISCV_V        = false,
     parameter CPU_EXTENSION_RISCV_Zicsr    = true,
     parameter CPU_EXTENSION_RISCV_Zifencei = true,
     parameter EXT_IMEM_C                   = false   // false: use and boot from proc-internal IMEM, true: use and boot from external (initialized) simulated IMEM (ext. mem A)

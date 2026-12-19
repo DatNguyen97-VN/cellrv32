@@ -8,10 +8,10 @@
 // # in parallel to calculate a sequence of data.                                                                     #
 // # Data is stored in the accumulators (register file) and can be accumulated to consisting data or overwritten.     #
 // # **************************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
 module cellrv32_tpu_matrix_multiply_control #(
     parameter int MATRIX_WIDTH = 14

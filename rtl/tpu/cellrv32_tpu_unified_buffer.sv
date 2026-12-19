@@ -6,10 +6,10 @@
 // # for matrix multiplies. After activation, the calculated data can be stored back for the next       #
 // # neural net layer.                                                                                  #
 // # ************************************************************************************************** #
-`ifndef  _INCL_NPU_DEFINITIONS
-  `define _INCL_NPU_DEFINITIONS
+`ifndef  _INCL_TPU_DEFINITIONS
+  `define _INCL_TPU_DEFINITIONS
   import cellrv32_tpu_package::*;
-`endif // _INCL_NPU_DEFINITIONS
+`endif // _INCL_TPU_DEFINITIONS
 
 module cellrv32_tpu_unified_buffer #(
     parameter int MATRIX_WIDTH = 14,
