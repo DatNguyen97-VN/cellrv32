@@ -429,7 +429,7 @@ enum CELLRV32_CSR_XISA_enum {
   CSR_MXISA_SDEXT     = 10, /**< CPU mxisa CSR (10): RISC-V debug mode (r/-)*/
   CSR_MXISA_SDTRIG    = 11, /**< CPU mxisa CSR (11): RISC-V trigger module (r/-)*/
 
-  CSR_MXISA_ZHINX     = 12, /**< CPU mxisa CSR (12): Half-Precision FPU using x registers, "H-alternative" (r/-)*/
+  CSR_MXISA_ZFH       = 12, /**< CPU mxisa CSR (12): Half-Precision FPU" (r/-)*/
   
   CSR_MXISA_VECTOR    = 13, /**< CPU mxisa CSR (13): Vector extension (r/-)*/
 

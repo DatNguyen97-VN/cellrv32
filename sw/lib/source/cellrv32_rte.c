@@ -335,8 +335,8 @@ void cellrv32_rte_print_hw_config(void) {
   if (tmp & (1<<CSR_MXISA_ZFINX)) {
     cellrv32_uart0_printf("Zfinx ");
   }
-  if (tmp & (1<<CSR_MXISA_ZHINX)) {
-    cellrv32_uart0_printf("Zhinx ");
+  if (tmp & (1<<CSR_MXISA_ZFH)) {
+    cellrv32_uart0_printf("Zfh ");
   }
   if (tmp & (1<<CSR_MXISA_ZIHPM)) {
     cellrv32_uart0_printf("Zihpm ");
