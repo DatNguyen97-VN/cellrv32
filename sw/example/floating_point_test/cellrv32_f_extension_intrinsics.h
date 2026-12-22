@@ -1,36 +1,8 @@
 // #################################################################################################
-// # << CELLRV32 - Intrinsics + Emulation Functions for the RISC-V "Zfinx" CPU extension >>        #
+// # << CELLRV32 - Intrinsics + Emulation Functions for the RISC-V "F" CPU extension >>            #
 // # ********************************************************************************************* #
 // # The intrinsics provided by this library allow to use the hardware floating-point unit of the  #
-// # RISC-V Zfinx CPU extension without the need for Zfinx support by the compiler / toolchain.    #
-// # ********************************************************************************************* #
-// # BSD 3-Clause License                                                                          #
-// #                                                                                               #
-// # Copyright (c) 2022, Stephan Nolting. All rights reserved.                                     #
-// #                                                                                               #
-// # Redistribution and use in source and binary forms, with or without modification, are          #
-// # permitted provided that the following conditions are met:                                     #
-// #                                                                                               #
-// # 1. Redistributions of source code must retain the above copyright notice, this list of        #
-// #    conditions and the following disclaimer.                                                   #
-// #                                                                                               #
-// # 2. Redistributions in binary form must reproduce the above copyright notice, this list of     #
-// #    conditions and the following disclaimer in the documentation and/or other materials        #
-// #    provided with the distribution.                                                            #
-// #                                                                                               #
-// # 3. Neither the name of the copyright holder nor the names of its contributors may be used to  #
-// #    endorse or promote products derived from this software without specific prior written      #
-// #    permission.                                                                                #
-// #                                                                                               #
-// # THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS   #
-// # OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF               #
-// # MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE    #
-// # COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,     #
-// # EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE #
-// # GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED    #
-// # AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING     #
-// # NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED  #
-// # OF THE POSSIBILITY OF SUCH DAMAGE.                                                            #
+// # RISC-V F CPU extension without the need for F support by the compiler / toolchain.            #
 // # ********************************************************************************************* #
 // # The NEORV32 Processor - https://github.com/stnolting/neorv32              (c) Stephan Nolting #
 // #################################################################################################
@@ -40,17 +12,17 @@
  * @file floating_point_test/cellrv32_zfinx_extension_intrinsics.h
  * @author Stephan Nolting
  *
- * @brief "Intrinsic" library for the CELLRV32 single-precision floating-point in x registers (Zfinx) extension
+ * @brief "Intrinsic" library for the CELLRV32 single-precision floating-point registers (F) extension
  * @brief Also provides emulation functions for all intrinsics (functionality re-built in pure software). The functionality of the emulation
  * @brief functions is based on the RISC-V floating-point spec.
  *
  * @note All operations from this library use the default GCC "round to nearest, ties to even" rounding mode.
  *
- * @warning This library is just a temporary fall-back until the Zfinx extensions are supported by the upstream RISC-V GCC port.
+ * @warning This library is just a temporary fall-back until the F extensions are supported by the upstream RISC-V GCC port.
  **************************************************************************/
  
-#ifndef cellrv32_zfinx_extension_intrinsics_h
-#define cellrv32_zfinx_extension_intrinsics_h
+#ifndef cellrv32_f_extension_intrinsics_h
+#define cellrv32_f_extension_intrinsics_h
 
 #define __USE_GNU
 
@@ -146,23 +118,23 @@ uint32_t get_sw_exceptions(void) {
 inline float __attribute__ ((always_inline)) riscv_intrinsic_flw(int32_t rs1, int32_t imm12) {
   
     float res; 
-    asm volatile (                        \
-       ""                                 \
-       : [output] "=r" (res)              \
-       : [input_i] "r" (rs1),             \
-         [input_k] "i" (imm12)            \
-     );                                   \
-     asm volatile (                       \
-       ".word (                           \
-         (((( %2) >> 5) & 0xfff) << 20) | \
-         ((( regnum_%1 ) & 0x1f) << 15) | \
-         ((         0x02 & 0x07) << 12) | \
-         ((( regnum_%0 ) & 0x1f) <<  7) | \
-         ((         0x07 & 0x7f) <<  0)   \
-       );"                                \
-       : "=r" (res)                       \
-       : "r" (rs1),                       \
-         "i" (imm12)                      \
+    asm volatile (                         \
+       ""                                  \
+       : [output] "=r" (res)               \
+       : [input_i] "r" (rs1),              \
+         [input_k] "i" (imm12)             \
+     );                                    \
+     asm volatile (                        \
+       ".word (                            \
+         ((           %2 & 0xfff) << 20) | \
+         ((( regnum_%1 ) & 0x01f) << 15) | \
+         ((         0x02 & 0x007) << 12) | \
+         ((( regnum_%0 ) & 0x01f) <<  7) | \
+         ((         0x07 & 0x07f) <<  0)   \
+       );"                                 \
+       : "=r" (res)                        \
+       : "r" (rs1),                        \
+         "i" (imm12)                       \
        : "memory"
      );     
      return res;
@@ -1197,5 +1169,5 @@ float __attribute__ ((noinline)) riscv_emulate_fnmadds(float rs1, float rs2, flo
 }
 
 
-#endif // cellrv32_zfinx_extension_intrinsics_h
+#endif // cellrv32_f_extension_intrinsics_h
  

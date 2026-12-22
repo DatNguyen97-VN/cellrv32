@@ -1,12 +1,12 @@
 // ##################################################################################################
-// # << CELLRV32 - RISC-V Single-Precision Floating-Point 'Zfinx' Extension Verification Program >> #
+// # << CELLRV32 - RISC-V Single-Precision Floating-Point 'F' Extension Verification Program >>     #
 // ##################################################################################################
 
 
 /**********************************************************************//**
  * @file floating_point_test/main.c
  * @author Stephan Nolting, Dat Nguyen
- * @brief Verification program for the CELLRV32 'Zfinx' extension (floating-point in x registers) using pseudo-random data as input; compares results from hardware against pure-sw reference functions.
+ * @brief Verification program for the CELLRV32 'F' extension using pseudo-random data as input; compares results from hardware against pure-sw reference functions.
  **************************************************************************/
 
 #include <cellrv32.h>
@@ -74,7 +74,7 @@ void print_report(uint32_t num_err);
 
 
 /**********************************************************************//**
- * Main function; test all available operations of the CELLRV32 'Zfinx' extensions using bit floating-point hardware intrinsics and software-only reference functions (emulation).
+ * Main function; test all available operations of the CELLRV32 'F' extensions using bit floating-point hardware intrinsics and software-only reference functions (emulation).
  *
  * @note This program requires the Zfinx CPU extension.
  *
@@ -121,7 +121,7 @@ int main() {
   cellrv32_uart0_printf("<<< F extension test >>>\n");
 
    // check if F extension is implemented at all
-  if (cellrv32_cpu_csr_read(CSR_MXISA) & (1 << CSR_MISA_F)) {
+  if (cellrv32_cpu_csr_read(CSR_MISA) & (1 << CSR_MISA_F)) {
     cellrv32_uart0_puts("Info: <F> extension synthesized.\n");
   } else {
     cellrv32_uart0_puts("Error! <F> extension not synthesized!\n");
