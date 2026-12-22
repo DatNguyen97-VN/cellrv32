@@ -39,8 +39,8 @@ module cellrv32_top #(
     parameter logic CPU_EXTENSION_RISCV_M        = 1'b0,  // implement mul/div extension?
     parameter logic CPU_EXTENSION_RISCV_U        = 1'b0,  // implement user mode extension?
     parameter logic CPU_EXTENSION_RISCV_V        = 1'b0,  // implement vector extension?
-    parameter logic CPU_EXTENSION_RISCV_F        = 1'b0,  // implement 32-bit floating-point extension (using INT regs!)
-    parameter logic CPU_EXTENSION_RISCV_Zhinx    = 1'b0,  // implement 16-bit floating-point extension (using INT regs!)
+    parameter logic CPU_EXTENSION_RISCV_F        = 1'b0,  // implement 32-bit floating-point extension  
+    parameter logic CPU_EXTENSION_RISCV_Zfh      = 1'b0,  // implement 16-bit floating-point extension  
     parameter logic CPU_EXTENSION_RISCV_Zicsr    = 1'b1,  // implement CSR system?
     parameter logic CPU_EXTENSION_RISCV_Zicntr   = 1'b1,  // implement base counters?
     parameter logic CPU_EXTENSION_RISCV_Zicond   = 1'b0,  // implement conditional operations extension?
@@ -552,7 +552,7 @@ module cellrv32_top #(
         .CPU_EXTENSION_RISCV_U       (CPU_EXTENSION_RISCV_U),        // implement user mode extension?
         .CPU_EXTENSION_RISCV_V       (CPU_EXTENSION_RISCV_V),        // implement vector extension?
         .CPU_EXTENSION_RISCV_F       (CPU_EXTENSION_RISCV_F),        // implement 32-bit floating-point extension
-        .CPU_EXTENSION_RISCV_Zhinx   (CPU_EXTENSION_RISCV_Zhinx),    // implement 16-bit floating-point extension (using INT reg!)
+        .CPU_EXTENSION_RISCV_Zfh     (CPU_EXTENSION_RISCV_Zfh),      // implement 16-bit floating-point extension (using INT reg!)
         .CPU_EXTENSION_RISCV_Zicsr   (CPU_EXTENSION_RISCV_Zicsr),    // implement CSR system?
         .CPU_EXTENSION_RISCV_Zicntr  (CPU_EXTENSION_RISCV_Zicntr),   // implement base counters?
         .CPU_EXTENSION_RISCV_Zicond  (CPU_EXTENSION_RISCV_Zicond),   // implement conditional operations extension?

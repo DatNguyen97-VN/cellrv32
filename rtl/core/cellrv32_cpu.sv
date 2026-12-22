@@ -19,8 +19,8 @@ module cellrv32_cpu #(
     parameter logic CPU_EXTENSION_RISCV_M = 1'b0,        // implement mul/div extension?
     parameter logic CPU_EXTENSION_RISCV_U = 1'b0,        // implement user mode extension?
     parameter logic CPU_EXTENSION_RISCV_V = 1'b0,        // implement vector extension?
-    parameter logic CPU_EXTENSION_RISCV_F = 1'b0,    // implement 32-bit floating-point extension (F, separate FP register file)
-    parameter logic CPU_EXTENSION_RISCV_Zhinx = 1'b0,    // implement 16-bit floating-point extension (using INT reg!)
+    parameter logic CPU_EXTENSION_RISCV_F = 1'b0,        // implement 32-bit floating-point extension (F, separate FP register file)
+    parameter logic CPU_EXTENSION_RISCV_Zfh = 1'b0,      // implement 16-bit floating-point extension (using INT reg!)
     parameter logic CPU_EXTENSION_RISCV_Zicsr = 1'b0,    // implement CSR system?
     parameter logic CPU_EXTENSION_RISCV_Zicntr = 1'b0,   // implement base counters?
     parameter logic CPU_EXTENSION_RISCV_Zicond = 1'b0,   // implement conditional operations extension?
@@ -153,8 +153,8 @@ module cellrv32_cpu #(
                     cond_sel_string_f(CPU_EXTENSION_RISCV_Zicntr,   "_Zicntr", ""),
                     cond_sel_string_f(CPU_EXTENSION_RISCV_Zicond,   "_Zicond", ""),
                     cond_sel_string_f(CPU_EXTENSION_RISCV_Zifencei, "_Zifencei", ""),
-                    cond_sel_string_f(CPU_EXTENSION_RISCV_F,    "_F", ""),
-                    cond_sel_string_f(CPU_EXTENSION_RISCV_Zhinx,    "_Zhinx", ""),
+                    cond_sel_string_f(CPU_EXTENSION_RISCV_F,        "_F", ""),
+                    cond_sel_string_f(CPU_EXTENSION_RISCV_Zfh,      "_Zfh", ""),
                     cond_sel_string_f(CPU_EXTENSION_RISCV_Zihpm,    "_Zihpm", ""),
                     cond_sel_string_f(CPU_EXTENSION_RISCV_Zmmul,    "_Zmmul", ""),
                     cond_sel_string_f(CPU_EXTENSION_RISCV_Zxcfu,    "_Zxcfu", ""),
@@ -273,22 +273,22 @@ module cellrv32_cpu #(
     // -------------------------------------------------------------------------------------------
     cellrv32_cpu_control #(
         /* General */
-        .XLEN(XLEN),                                   // data path width
-        .HW_THREAD_ID(HW_THREAD_ID),                   // hardware thread id
-        .CPU_BOOT_ADDR(CPU_BOOT_ADDR),                 // cpu boot address
-        .CPU_DEBUG_PARK_ADDR(CPU_DEBUG_PARK_ADDR),     // cpu debug mode parking loop entry address
-        .CPU_DEBUG_EXC_ADDR( CPU_DEBUG_EXC_ADDR),      // cpu debug mode exception entry address
+        .XLEN(XLEN),                                                 // data path width
+        .HW_THREAD_ID(HW_THREAD_ID),                                 // hardware thread id
+        .CPU_BOOT_ADDR(CPU_BOOT_ADDR),                               // cpu boot address
+        .CPU_DEBUG_PARK_ADDR(CPU_DEBUG_PARK_ADDR),                   // cpu debug mode parking loop entry address
+        .CPU_DEBUG_EXC_ADDR( CPU_DEBUG_EXC_ADDR),                    // cpu debug mode exception entry address
         /* RISC-V CPU Extensions */
-        .CPU_EXTENSION_RISCV_B(CPU_EXTENSION_RISCV_B), // implement bit-manipulation extension?
-        .CPU_EXTENSION_RISCV_C(CPU_EXTENSION_RISCV_C), // implement compressed extension?
-        .CPU_EXTENSION_RISCV_E(CPU_EXTENSION_RISCV_E), // implement embedded RF extension?
-        .CPU_EXTENSION_RISCV_M(CPU_EXTENSION_RISCV_M), // implement mul/div extension?
-        .CPU_EXTENSION_RISCV_U(CPU_EXTENSION_RISCV_U), // implement user mode extension?
-        .CPU_EXTENSION_RISCV_V(CPU_EXTENSION_RISCV_V), // implement vector extension?
-        .CPU_EXTENSION_RISCV_F(CPU_EXTENSION_RISCV_F),       // implement 32-bit floating-point extension (F, separate FP register file)
-        .CPU_EXTENSION_RISCV_Zhinx(1'b0),       // Zhinx not supported together with F
+        .CPU_EXTENSION_RISCV_B(CPU_EXTENSION_RISCV_B),               // implement bit-manipulation extension?
+        .CPU_EXTENSION_RISCV_C(CPU_EXTENSION_RISCV_C),               // implement compressed extension?
+        .CPU_EXTENSION_RISCV_E(CPU_EXTENSION_RISCV_E),               // implement embedded RF extension?
+        .CPU_EXTENSION_RISCV_M(CPU_EXTENSION_RISCV_M),               // implement mul/div extension?
+        .CPU_EXTENSION_RISCV_U(CPU_EXTENSION_RISCV_U),               // implement user mode extension?
+        .CPU_EXTENSION_RISCV_V(CPU_EXTENSION_RISCV_V),               // implement vector extension?
+        .CPU_EXTENSION_RISCV_F(CPU_EXTENSION_RISCV_F),               // implement 32-bit floating-point extension (F, separate FP register file)
+        .CPU_EXTENSION_RISCV_Zfh(CPU_EXTENSION_RISCV_Zfh),           // implement 16-bit floating-point extension (Zfh)
         .CPU_EXTENSION_RISCV_Zicsr(CPU_EXTENSION_RISCV_Zicsr),       // implement CSR system?
-        .CPU_EXTENSION_RISCV_Zicntr(CPU_EXTENSION_RISCV_Zicntr),    // implement base counters?
+        .CPU_EXTENSION_RISCV_Zicntr(CPU_EXTENSION_RISCV_Zicntr),     // implement base counters?
         .CPU_EXTENSION_RISCV_Zicond(CPU_EXTENSION_RISCV_Zicond),     // implement conditional operations extension?
         .CPU_EXTENSION_RISCV_Zihpm(CPU_EXTENSION_RISCV_Zihpm),       // implement hardware performance monitors?
         .CPU_EXTENSION_RISCV_Zifencei(CPU_EXTENSION_RISCV_Zifencei), // implement instruction stream sync.?
@@ -389,7 +389,7 @@ module cellrv32_cpu #(
     // Floating-Point Register File ('F' extension) -------------------------------------------------
     // -------------------------------------------------------------------------------------------
     generate
-        if (CPU_EXTENSION_RISCV_F) begin : cellrv32_cpu_fregfile_inst_ON
+        if (CPU_EXTENSION_RISCV_F || CPU_EXTENSION_RISCV_Zfh) begin : cellrv32_cpu_fregfile_inst_ON
             cellrv32_cpu_fregfile #(
                 .XLEN (XLEN)
             ) cellrv32_cpu_fregfile_inst (
@@ -411,7 +411,7 @@ module cellrv32_cpu #(
     endgenerate
 
     // FSW instruction
-    assign bus_wdata = ((ctrl.ir_opcode == opcode_vstore_c) && (ctrl.ir_funct3 == 3'b010)) ? frs2 : rs2;
+    assign bus_wdata = ((ctrl.ir_opcode == opcode_vstore_c) && ((ctrl.ir_funct3 == 3'b010) || (ctrl.ir_funct3 == 3'b001))) ? frs2 : rs2;
 
     // ALU ---------------------------------------------------------------------------------------
     // -------------------------------------------------------------------------------------------
@@ -422,8 +422,8 @@ module cellrv32_cpu #(
         .CPU_EXTENSION_RISCV_M      (CPU_EXTENSION_RISCV_M),       // implement mul/div extension?
         .CPU_EXTENSION_RISCV_V      (CPU_EXTENSION_RISCV_V),       // implement vector extension?
         .CPU_EXTENSION_RISCV_Zmmul  (CPU_EXTENSION_RISCV_Zmmul),   // implement multiply-only M sub-extension?
-        .CPU_EXTENSION_RISCV_F  (CPU_EXTENSION_RISCV_F),   // implement 32-bit floating-point extension (F, separate FP register file)
-        .CPU_EXTENSION_RISCV_Zhinx  (1'b0),   // Zhinx not supported together with F
+        .CPU_EXTENSION_RISCV_F      (CPU_EXTENSION_RISCV_F),       // implement 32-bit floating-point extension (F, separate FP register file)
+        .CPU_EXTENSION_RISCV_Zfh    (CPU_EXTENSION_RISCV_Zfh),     // implement 16-bit floating-point extension (Zfh)
         .CPU_EXTENSION_RISCV_Zxcfu  (CPU_EXTENSION_RISCV_Zxcfu),   // implement custom (instr.) functions unit?
         .CPU_EXTENSION_RISCV_Zicond (CPU_EXTENSION_RISCV_Zicond),  // implement conditional operations extension?
         /* Extension Options */
