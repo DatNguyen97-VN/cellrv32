@@ -20,7 +20,8 @@ module cellrv32_tb_simple #(
     parameter logic CPU_EXTENSION_RISCV_M        = 1'b1,
     parameter logic CPU_EXTENSION_RISCV_U        = 1'b1,
     parameter logic CPU_EXTENSION_RISCV_V        = 1'b0,
-    parameter logic CPU_EXTENSION_RISCV_F        = 1'b1,
+    parameter logic CPU_EXTENSION_RISCV_F        = 1'b0,
+    parameter logic CPU_EXTENSION_RISCV_Zfh      = 1'b1,
     parameter logic CPU_EXTENSION_RISCV_Zicsr    = 1'b1,
     parameter logic CPU_EXTENSION_RISCV_Zifencei = 1'b1,
     parameter logic EXT_IMEM_C                   = 1'b0,   // false: use and boot from proc-internal IMEM, true: use and boot from external (initialized) simulated IMEM (ext. mem A)
@@ -170,7 +171,7 @@ module cellrv32_tb_simple #(
         .CPU_EXTENSION_RISCV_U        (CPU_EXTENSION_RISCV_U), // implement user mode extension?
         .CPU_EXTENSION_RISCV_V        (CPU_EXTENSION_RISCV_V), // implement vector extension?
         .CPU_EXTENSION_RISCV_F        (CPU_EXTENSION_RISCV_F), // implement 32-bit floating-point extension
-        .CPU_EXTENSION_RISCV_Zhinx    (1'b1),          // implement 16-bit floating-point extension (using INT reg!)
+        .CPU_EXTENSION_RISCV_Zfh      (CPU_EXTENSION_RISCV_Zfh), // implement 16-bit floating-point extension (using INT reg!)
         .CPU_EXTENSION_RISCV_Zicsr    (CPU_EXTENSION_RISCV_Zicsr), // implement CSR system?
         .CPU_EXTENSION_RISCV_Zicntr   (1'b1),          // implement base counters?
         .CPU_EXTENSION_RISCV_Zicond   (1'b1),          // implement conditional operations extension?
