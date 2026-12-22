@@ -18,8 +18,8 @@ module cellrv32_cpu_alu #(
     parameter int CPU_EXTENSION_RISCV_M      = 0, // implement mul/div extension?
     parameter int CPU_EXTENSION_RISCV_V      = 0, // implement vector extension?
     parameter int CPU_EXTENSION_RISCV_Zmmul  = 0, // implement multiply-only M sub-extension?
-    parameter int CPU_EXTENSION_RISCV_F  = 0, // implement 32-bit floating-point extension (using INT reg!)
-    parameter int CPU_EXTENSION_RISCV_Zhinx  = 0, // implement 16-bit floating-point extension (using INT reg!)
+    parameter int CPU_EXTENSION_RISCV_F      = 0, // implement 32-bit floating-point extension
+    parameter int CPU_EXTENSION_RISCV_Zfh    = 0, // implement 16-bit floating-point extension
     parameter int CPU_EXTENSION_RISCV_Zxcfu  = 0, // implement custom (instr.) functions unit?
     parameter int CPU_EXTENSION_RISCV_Zicond = 0, // implement conditional operations extension?
     /* Extension Options */
@@ -356,8 +356,8 @@ module cellrv32_cpu_alu #(
     endgenerate
 
     // --------------------------------------------------------------------------------------------
-    // Co-Processor 3: Single-Precision Floating-Point Unit ('F' Extension) ------------------
-    // -------------------------------------------------------------------------------------------
+    // Co-Processor 3: Single-Precision Floating-Point Unit ('F' Extension)      ------------------
+    // --------------------------------------------------------------------------------------------
     generate
        if (CPU_EXTENSION_RISCV_F == 1'b1) begin : cellrv32_cpu_cp_fpu32_inst_ON
            cellrv32_cpu_cp_fpu32 #(
@@ -390,10 +390,10 @@ module cellrv32_cpu_alu #(
     endgenerate
 
     // --------------------------------------------------------------------------------------------
-    // Co-Processor 4: Half-Precision Floating-Point Unit ('Zhinx' Extension) ------------------
-    // -------------------------------------------------------------------------------------------
+    // Co-Processor 4: Half-Precision Floating-Point Unit ('Zfh' Extension)      ------------------
+    // --------------------------------------------------------------------------------------------
     generate
-       if (CPU_EXTENSION_RISCV_Zhinx == 1'b1) begin : cellrv32_cpu_cp_fpu16_inst_ON
+       if (CPU_EXTENSION_RISCV_Zfh == 1'b1) begin : cellrv32_cpu_cp_fpu16_inst_ON
            cellrv32_cpu_cp_fpu16 #(
                .XLEN (XLEN)
            ) cellrv32_cpu_cp_fpu16_inst (
@@ -403,10 +403,10 @@ module cellrv32_cpu_alu #(
                .ctrl_i   (ctrl_i                   ), // main control bus
                .start_i  (cp_start[cp_sel_fpu16_c] ), // trigger operation
                /* data input */
-               .cmp_i    (cmp                      ), // comparator status
-               .rs1_i    (rs1_i                    ), // rf source 1
-               .rs2_i    (rs2_i                    ), // rf source 2
-               .rs3_i    (rs3_i                    ), // rf source 3
+               .cmp_i    (fpu_cmp                  ), // FP comparator status
+               .rs1_i    (fpu_rs1                  ), // fp/int rf source 1
+               .rs2_i    (fpu_rs2                  ), // fp rf source 2
+               .rs3_i    (fpu_rs3                  ), // fp rf source 3
                /* result and status */
                .res_o    (cp_result[cp_sel_fpu16_c]), // operation result
                .fflags_o (fpu16_flags              ), // exception flags
@@ -416,7 +416,7 @@ module cellrv32_cpu_alu #(
     endgenerate
 
     generate
-       if (CPU_EXTENSION_RISCV_Zhinx == 1'b0) begin : cellrv32_cpu_cp_fpu16_inst_OFF
+       if (CPU_EXTENSION_RISCV_Zfh == 1'b0) begin : cellrv32_cpu_cp_fpu16_inst_OFF
            assign cp_result[cp_sel_fpu16_c] = '0;
            assign fpu16_flags               = '0;
            assign cp_valid[cp_sel_fpu16_c]  = 1'b0;

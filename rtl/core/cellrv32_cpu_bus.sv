@@ -111,8 +111,9 @@ module cellrv32_cpu_bus #(
     logic [XLEN-1:0] addr_data; // address request to data memory
 
     // FLW/FSW share the vector load/store opcodes (funct3 = 010) but are plain scalar accesses
-    assign is_vector = ((ctrl_i.ir_opcode == opcode_vload_c || ctrl_i.ir_opcode == opcode_vstore_c) && (ctrl_i.ir_funct3 != 3'b010)) ? 1'b1 : 1'b0;
-    assign addr_data = (is_vector == 1'b1) ? mem_req_i.address : addr_i;
+    assign is_vector = ((ctrl_i.ir_opcode == opcode_vload_c) || (ctrl_i.ir_opcode == opcode_vstore_c)) && 
+                       (ctrl_i.ir_funct3 != 3'b010) && (ctrl_i.ir_funct3 != 3'b001);
+    assign addr_data = is_vector ? mem_req_i.address : addr_i;
 
     // Access Address ----------------------------------------------------------------------------
     // -------------------------------------------------------------------------------------------
@@ -427,4 +428,4 @@ module cellrv32_cpu_bus #(
     /* instruction fetch PMP fault */
     assign i_pmp_fault_o = if_pmp_fault;
 
-endmodule
+endmodule

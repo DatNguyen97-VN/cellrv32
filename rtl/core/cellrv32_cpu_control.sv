@@ -32,7 +32,7 @@ module cellrv32_cpu_control #(
     parameter CPU_EXTENSION_RISCV_U        = 0, // implement user mode extension?
     parameter CPU_EXTENSION_RISCV_V        = 0, // implement vector extension?
     parameter CPU_EXTENSION_RISCV_F        = 0, // implement 32-bit floating-point extension (F, separate FP register file)
-    parameter CPU_EXTENSION_RISCV_Zhinx    = 0, // implement 16-bit floating-point extension (using INT reg!)
+    parameter CPU_EXTENSION_RISCV_Zfh      = 0, // implement 16-bit floating-point extension (F, separate FP register file)
     parameter CPU_EXTENSION_RISCV_Zicsr    = 0, // implement CSR system?
     parameter CPU_EXTENSION_RISCV_Zicntr   = 0, // implement base counters?
     parameter CPU_EXTENSION_RISCV_Zihpm    = 0, // implement hardware performance monitors?
@@ -593,7 +593,7 @@ module cellrv32_cpu_control #(
     generate
      if (CPU_EXTENSION_RISCV_C == 1) begin : cellrv32_cpu_decompressor_inst_true
          cellrv32_cpu_decompressor #(
-             .FPU_ENABLE (CPU_EXTENSION_RISCV_F) //  floating-point instructions enabled
+             .FPU_ENABLE (CPU_EXTENSION_RISCV_F || CPU_EXTENSION_RISCV_Zfh) //  floating-point instructions enabled
          ) cellrv32_cpu_decompressor_inst (
              .ci_instr16_i (issue_engine.ci_i16), // compressed instruction input
              .ci_illegal_o (issue_engine.ci_ill), // illegal compressed instruction
@@ -859,9 +859,9 @@ module cellrv32_cpu_control #(
          end
      end
      
-     /* single-precision floating-point operations (Zfinx) */
-     /* half-precision floating-point operations (Zhinx) */
-     if (CPU_EXTENSION_RISCV_F == 1) begin //  FPU implemented at all? (FP16/Zhinx not supported together with F)
+     /* single-precision floating-point operations (F) */
+     /* half-precision floating-point operations (Zfh) */
+     if ((CPU_EXTENSION_RISCV_F == 1) || (CPU_EXTENSION_RISCV_Zfh == 1)) begin //  FPU implemented at all? (FP16/Zfh not supported together with F)
         if (((execute_engine.i_reg[instr_funct7_msb_c : instr_funct7_lsb_c+3] == 4'b0000))  || // FADD.S / FSUB.S
             ((execute_engine.i_reg[instr_funct7_msb_c : instr_funct7_lsb_c+2] == 5'b00010)) || // FMUL.S
             ((execute_engine.i_reg[instr_funct7_msb_c : instr_funct7_lsb_c+2] == 5'b00011)) || // FDIV.S
@@ -877,15 +877,19 @@ module cellrv32_cpu_control #(
             ((execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fmadd_c                                                                                      || // FMADD.S
               execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fmsub_c                                                                                      || // FMSUB.S
               execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fnmsub_c                                                                                     || // FNMSUB.S
-              execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fnmadd_c) && (execute_engine.i_reg[instr_funct12_lsb_c+6 : instr_funct12_lsb_c+5] == 2'b00))    // FNMADD.S
+              execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fnmadd_c))                                                                                      // FNMADD.S
      ) begin
             // single-precision operations only
             if ((execute_engine.i_reg[instr_funct7_lsb_c+1 : instr_funct7_lsb_c] == float_single_c)) begin
                 decode_aux.is_f_op = 1'b1;
             end
+            // half-precision operations only
+            if ((execute_engine.i_reg[instr_funct7_lsb_c+1 : instr_funct7_lsb_c] == float_half_c)) begin
+                decode_aux.is_h_op = 1'b1;
+            end
         end
         /* FP register file is the destination? (all except FEQ/FLT/FLE, FCLASS, FMV.X.W, FCVT.W[U].S) */
-        if ((decode_aux.is_f_op == 1'b1) && // is_f_op only decodes funct7/funct3 -> also check the opcode here!
+        if ((decode_aux.is_f_op || decode_aux.is_h_op) &&  
             ((execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fop_c)   ||
              (execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fmadd_c) ||
              (execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_fmsub_c) ||
@@ -903,7 +907,8 @@ module cellrv32_cpu_control #(
         /* FLW / FSW */
         if (((execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_vload_c) ||
              (execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_vstore_c)) &&
-             (execute_engine.i_reg[instr_funct3_msb_c : instr_funct3_lsb_c] == 3'b010)) begin
+             ((execute_engine.i_reg[instr_funct3_msb_c : instr_funct3_lsb_c] == 3'b010) || // fp32
+              (execute_engine.i_reg[instr_funct3_msb_c : instr_funct3_lsb_c] == 3'b001))) begin // fp16
             decode_aux.fp_flw_fsw = 1'b1;
             if (execute_engine.i_reg[instr_opcode_msb_c : instr_opcode_lsb_c] == opcode_vload_c) begin
                 decode_aux.fp_rd = 1'b1; // FLW
@@ -1264,8 +1269,9 @@ module cellrv32_cpu_control #(
                  // --------------------------------------------------------------
                  // half/single-precision floating-point operations
                  opcode_fop_c, opcode_fmadd_c, opcode_fmsub_c, opcode_fnmsub_c, opcode_fnmadd_c : begin
-                     if (CPU_EXTENSION_RISCV_F == 1) begin
+                     if (CPU_EXTENSION_RISCV_F || CPU_EXTENSION_RISCV_Zfh) begin
                          ctrl_nxt.alu_cp_trig[cp_sel_fpu32_c] = decode_aux.is_f_op; // trigger FPU CP3
+                         ctrl_nxt.alu_cp_trig[cp_sel_fpu16_c] = decode_aux.is_h_op; // trigger FPU CP4
                          execute_engine.state_nxt = ALU_WAIT;
                      end else begin
                          execute_engine.state_nxt = DISPATCH;
@@ -1455,7 +1461,7 @@ module cellrv32_cpu_control #(
          // --------------------------------------------------------------
          /* floating-point CSRs */
          csr_fflags_c, csr_frm_c, csr_fcsr_c : begin
-             csr_reg_valid = logic'(CPU_EXTENSION_RISCV_F); // valid if FPU implemented and not off
+             csr_reg_valid = logic'(CPU_EXTENSION_RISCV_F) | logic'(CPU_EXTENSION_RISCV_Zfh); // valid if FPU implemented and not off
          end
          // --------------------------------------------------------------
          /* vector CSRs */
@@ -1633,7 +1639,7 @@ module cellrv32_cpu_control #(
          // check VECTOR LOAD/STORE (only check actual OPCODE)
          opcode_vload_c, opcode_vstore_c : begin
             if (decode_aux.fp_flw_fsw == 1'b1) begin // FLW / FSW
-                illegal_cmd = ~(CPU_EXTENSION_RISCV_F == 1) | (csr.mstatus_fs == 2'b00); // illegal if no F or FPU turned off
+                illegal_cmd = ~((CPU_EXTENSION_RISCV_F == 1) || (CPU_EXTENSION_RISCV_Zfh == 1)) | (csr.mstatus_fs == 2'b00); // illegal if no F/Zfh or FPU turned off
                 illegal_reg = 1'b0;
             end else begin
                 illegal_cmd = ~(CPU_EXTENSION_RISCV_V == 1) | csr.vtype_vill; // illegal if no vector extension or vill CSR bit set
@@ -1744,7 +1750,8 @@ module cellrv32_cpu_control #(
          // --------------------------------------------------------------
          // floating point operations - single/dual operands
          opcode_fop_c : begin
-             if ((CPU_EXTENSION_RISCV_F == 1) && (decode_aux.is_f_op == 1'b1) && (csr.mstatus_fs != 2'b00)) begin // supported single-precision instruction and FPU on
+             if (((CPU_EXTENSION_RISCV_F == 1) || (CPU_EXTENSION_RISCV_Zfh == 1)) && 
+                 ((decode_aux.is_f_op == 1'b1) || (decode_aux.is_h_op == 1'b1)) && (csr.mstatus_fs != 2'b00)) begin 
                  illegal_cmd = 1'b0;
                  illegal_reg = 1'b0; // F and E are not supported together
              end else begin
@@ -1755,7 +1762,8 @@ module cellrv32_cpu_control #(
          // --------------------------------------------------------------
          // fused multiply-add (R4-type)
          opcode_fmadd_c, opcode_fmsub_c, opcode_fnmsub_c, opcode_fnmadd_c : begin
-             if ((CPU_EXTENSION_RISCV_F == 1) && (decode_aux.is_f_op == 1'b1) && (csr.mstatus_fs != 2'b00)) begin
+             if (((CPU_EXTENSION_RISCV_F == 1) || (CPU_EXTENSION_RISCV_Zfh == 1)) && 
+                 ((decode_aux.is_f_op == 1'b1) || (decode_aux.is_h_op == 1'b1)) && (csr.mstatus_fs != 2'b00)) begin
                  illegal_cmd = 1'b0;
                  illegal_reg = 1'b0;
              end else begin
@@ -2046,7 +2054,7 @@ module cellrv32_cpu_control #(
          csr.mstatus_mpp       <= 1'b0;
          csr.mstatus_mprv      <= 1'b0;
          csr.mstatus_tw        <= 1'b0;
-         csr.mstatus_fs        <= 2'b00;
+         csr.mstatus_fs        <= 2'b01; // FP state = INITIAL
          csr.mie_msi           <= 1'b0;
          csr.mie_mei           <= 1'b0;
          csr.mie_mti           <= 1'b0;
@@ -2110,7 +2118,7 @@ module cellrv32_cpu_control #(
              if (csr.we == 1'b1) begin // manual write access and not illegal instruction
                  // ----------------------------------------------------------------------
                  /* user floating-point CSRs */
-                 if (CPU_EXTENSION_RISCV_F == 1) begin // floating point CSR class
+                 if ((CPU_EXTENSION_RISCV_F == 1) || (CPU_EXTENSION_RISCV_Zfh == 1)) begin // floating point CSR class
                      if (csr.addr[11:02] == csr_class_float_c) begin
                          csr.mstatus_fs <= 2'b11; // FP state modified -> dirty
                          if (csr.addr[1:0] == 2'b01) begin // R/W: fflags - floating-point (FPU) exception flags
@@ -2317,7 +2325,7 @@ module cellrv32_cpu_control #(
                  // ----------------------------------------------------------------------
                  // -- floating-point (FPU) exception flags
                  // ----------------------------------------------------------------------
-                 if ((CPU_EXTENSION_RISCV_F == 1) && (trap_ctrl.exc_buf[exc_iillegal_c] == 1'b0)) begin // no illegal instruction
+                 if (((CPU_EXTENSION_RISCV_F == 1) || (CPU_EXTENSION_RISCV_Zfh == 1)) && (trap_ctrl.exc_buf[exc_iillegal_c] == 1'b0)) begin // no illegal instruction
                      csr.fflags <= csr.fflags | fpu_flags_i; // accumulate flags ("accrued exception flags")
                      if ((ctrl_o.frf_wb_en == 1'b1) || (|fpu_flags_i)) begin
                          csr.mstatus_fs <= 2'b11; // FP state modified -> dirty
@@ -2420,7 +2428,7 @@ module cellrv32_cpu_control #(
              // ********************************************************************************
              
              /* no FPU */
-             if (CPU_EXTENSION_RISCV_F == 0) begin
+             if ((CPU_EXTENSION_RISCV_F == 0) && (CPU_EXTENSION_RISCV_Zfh == 0)) begin
                csr.frm    <= '0;
                csr.fflags <= '0;
                csr.mstatus_fs <= 2'b00;
@@ -2509,19 +2517,19 @@ module cellrv32_cpu_control #(
              // -- --------------------------------------------------------------------
              // fflags (r/w): floating-point (FPU) exception flags
              csr_fflags_c : begin 
-                 if (CPU_EXTENSION_RISCV_F) begin
+                 if (CPU_EXTENSION_RISCV_F || CPU_EXTENSION_RISCV_Zfh) begin
                      csr.rdata[4:0] <= csr.fflags;
                  end
              end
               // frm (r/w): floating-point (FPU) rounding mode
              csr_frm_c : begin
-                 if (CPU_EXTENSION_RISCV_F) begin
+                 if (CPU_EXTENSION_RISCV_F || CPU_EXTENSION_RISCV_Zfh) begin
                      csr.rdata[2:0] <= csr.frm;
                  end
              end
              // fcsr (r/w): floating-point (FPU) control/status (frm + fflags)
              csr_fcsr_c : begin 
-                 if (CPU_EXTENSION_RISCV_F) begin
+                 if (CPU_EXTENSION_RISCV_F || CPU_EXTENSION_RISCV_Zfh) begin
                      csr.rdata[7:0] <= {csr.frm, csr.fflags};
                  end
              end
@@ -2820,7 +2828,7 @@ module cellrv32_cpu_control #(
                  csr.rdata[02] <= logic'(CPU_EXTENSION_RISCV_Zmmul);    // Zmmul: mul/div
                  csr.rdata[03] <= logic'(CPU_EXTENSION_RISCV_Zxcfu);    // Zxcfu: custom RISC-V instructions
                  csr.rdata[04] <= logic'(CPU_EXTENSION_RISCV_Zicond);   // Zicond: conditional operations
-                 csr.rdata[05] <= logic'(CPU_EXTENSION_RISCV_F);    // Zfinx: FPU using x registers, "F-alternative"
+                 csr.rdata[05] <= logic'(CPU_EXTENSION_RISCV_F);        // F: single-precision floating-point
 
                  csr.rdata[07] <= logic'(CPU_EXTENSION_RISCV_Zicntr);   // Zicntr: base instructions, cycle and time CSRs
                  csr.rdata[08] <= logic'(PMP_NUM_REGIONS > 0);          // PMP: physical memory protection (Zspmp)
@@ -2828,7 +2836,7 @@ module cellrv32_cpu_control #(
                  csr.rdata[10] <= logic'(CPU_EXTENSION_RISCV_Sdext);    // Sdext: RISC-V (external) debug mode
                  csr.rdata[11] <= logic'(CPU_EXTENSION_RISCV_Sdtrig);   // Sdtrig: trigger module
 
-                 csr.rdata[12] <= logic'(CPU_EXTENSION_RISCV_Zhinx);    // Zhinx: FPU using x registers, "ZFH-alternative"
+                 csr.rdata[12] <= logic'(CPU_EXTENSION_RISCV_Zfh);      // Zfh: half-precision floating-point
                  // misc 
                  csr.rdata[20] <= logic'(is_simulation_c);              // is this a simulation?
                  // tuning options 
