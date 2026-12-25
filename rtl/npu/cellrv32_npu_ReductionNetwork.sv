@@ -16,320 +16,210 @@ module cellrv32_npu_ReductionNetwork (
   // outputDataPorts
   input  logic [CollectionBandwidth-1:0]       outputDataPorts_get_en_i   ,
   output logic [CollectionBandwidth-1:0]       outputDataPorts_get_ready_o,
-  output logic [CollectionBandwidth-1:0][15:0] outputDataPorts_get_data_o 
+  output logic [CollectionBandwidth-1:0][15:0] outputDataPorts_get_data_o
 );
 
   // =========================================================================
   // Internal signals
   // =========================================================================
-  // --- DblReductionSwitch ports ---
-  // inputDataPorts[sw][prt]
-  logic [3:0]       dbl_input_put_en   [RN_NumDblRSes-1:0];
-  logic [3:0]       dbl_input_put_ready[RN_NumDblRSes-1:0];
-  logic [3:0][15:0] dbl_input_put_data [RN_NumDblRSes-1:0];
+  logic [3:0]       dbl_in_en    [RN_NumDblRSes-1:0];
+  logic [3:0]       dbl_in_rdy   [RN_NumDblRSes-1:0];
+  logic [3:0][15:0] dbl_in_data  [RN_NumDblRSes-1:0];
+  logic [1:0]       dbl_out_rdy  [RN_NumDblRSes-1:0];
+  logic [1:0]       dbl_out_en   [RN_NumDblRSes-1:0];
+  logic [1:0][15:0] dbl_out_data [RN_NumDblRSes-1:0];
+  logic [1:0]       dbl_res_en   [RN_NumDblRSes-1:0];
+  logic [1:0]       dbl_res_rdy  [RN_NumDblRSes-1:0];
+  logic [1:0][15:0] dbl_res_data [RN_NumDblRSes-1:0];
 
-  // outputDataPorts[sw][prt]
-  logic [1:0]       dbl_output_get_ready[RN_NumDblRSes-1:0];
-  logic [1:0]       dbl_output_get_en   [RN_NumDblRSes-1:0];
-  logic [1:0][15:0] dbl_output_get_data [RN_NumDblRSes-1:0];
+  logic [1:0]       sgl_in_en    [RN_NumSglRSes-1:0];
+  logic [1:0]       sgl_in_rdy   [RN_NumSglRSes-1:0];
+  logic [1:0][15:0] sgl_in_data  [RN_NumSglRSes-1:0];
+  logic             sgl_out_rdy  [RN_NumSglRSes-1:0];
+  logic             sgl_out_en   [RN_NumSglRSes-1:0];
+  INT16             sgl_out_data [RN_NumSglRSes-1:0];
+  logic             sgl_res_en   [RN_NumSglRSes-1:0];
+  logic             sgl_res_rdy  [RN_NumSglRSes-1:0];
+  INT16             sgl_res_data [RN_NumSglRSes-1:0];
 
-  // resultsDataPorts[sw][prt]
-  logic [1:0]       dbl_results_get_en   [RN_NumDblRSes-1:0];
-  logic [1:0]       dbl_results_get_ready[RN_NumDblRSes-1:0];
-  logic [1:0][15:0] dbl_results_get_data [RN_NumDblRSes-1:0];
-
-  // controlPorts
-  logic          dbl_putConfig_en [RN_NumDblRSes-1:0];
-  RN_DblRSConfig dbl_putConfig_val[RN_NumDblRSes-1:0];
-
-  // --- SglReductionSwitch ports ---
-  // inputDataPorts[sw][prt]
-  logic [1:0]       sgl_input_put_en   [RN_NumSglRSes-1:0];
-  logic [1:0]       sgl_input_put_ready[RN_NumSglRSes-1:0];
-  logic [1:0][15:0] sgl_input_put_data [RN_NumSglRSes-1:0];
-
-  // outputDataPorts[sw]
-  logic sgl_output_get_ready[RN_NumSglRSes-1:0];
-  logic sgl_output_get_en   [RN_NumSglRSes-1:0];
-  INT16 sgl_output_get_data [RN_NumSglRSes-1:0];
-
-  // resultsDataPorts[sw]
-  logic sgl_results_get_en   [RN_NumSglRSes-1:0];
-  logic sgl_results_get_ready[RN_NumSglRSes-1:0];
-  INT16 sgl_results_get_data [RN_NumSglRSes-1:0];
-
-  // controlPorts
-  logic          sgl_putConfig_en [RN_NumSglRSes-1:0];
-  RN_SglRSConfig sgl_putConfig_val[RN_NumSglRSes-1:0];
-
-  // --- CollectionBus ports ---
-  logic [RN_NumCollectionBusInputPorts-1:0]       col_input_put_en   [RN_NumColletionBuses-1:0];
-  logic [RN_NumCollectionBusInputPorts-1:0]       col_input_put_ready[RN_NumColletionBuses-1:0];
-  logic [RN_NumCollectionBusInputPorts-1:0][15:0] col_input_put_data [RN_NumColletionBuses-1:0];
-
-  logic col_output_get_ready[RN_NumColletionBuses-1:0];
-  logic col_output_get_en   [RN_NumColletionBuses-1:0];
-  INT16 col_output_get_data [RN_NumColletionBuses-1:0]; 
+  logic [RN_NumCollectionBusInputPorts-1:0]       col_in_en    [RN_NumColletionBuses-1:0];
+  logic [RN_NumCollectionBusInputPorts-1:0]       col_in_rdy   [RN_NumColletionBuses-1:0];
+  logic [RN_NumCollectionBusInputPorts-1:0][15:0] col_in_data  [RN_NumColletionBuses-1:0];
+  logic                                           col_out_rdy  [RN_NumColletionBuses-1:0];
+  logic                                           col_out_en   [RN_NumColletionBuses-1:0];
+  INT16                                           col_out_data [RN_NumColletionBuses-1:0];
 
   // =========================================================================
-  // Instantiate DblReductionSwitches
+  // Switch & Bus instances
   // =========================================================================
-  genvar idx;
-  generate
-    for (idx = 0; idx < RN_NumDblRSes; idx++) begin : dbl_ReductionSwitches
-      cellrv32_npu_DblReductionSwitch dblReductionSwitch_inst (
-        .clk_i                       (clk_i                     ),
-        .rstn_i                      (rstn_i                    ),
-        // config
-        .putConfig_en_i              (dbl_putConfig_en[idx]     ),
-        .putConfig_val_i             (dbl_putConfig_val[idx]    ),
-        // input data
-        .inputDataPorts_put_en_i     (dbl_input_put_en[idx]     ),
-        .inputDataPorts_put_ready_o  (dbl_input_put_ready[idx]  ),
-        .inputDataPorts_put_data_i   (dbl_input_put_data[idx]   ),
-        // output data
-        .outputDataPorts_get_en_i    (dbl_output_get_en[idx]    ),
-        .outputDataPorts_get_ready_o (dbl_output_get_ready[idx] ),
-        .outputDataPorts_get_data_o  (dbl_output_get_data[idx]  ),
-        // result data
-        .resultsDataPorts_get_en_i   (dbl_results_get_en[idx]   ),
-        .resultsDataPorts_get_ready_o(dbl_results_get_ready[idx]),
-        .resultsDataPorts_get_data_o (dbl_results_get_data[idx] )
-      );
-    end : dbl_ReductionSwitches
-  endgenerate
+  for (genvar i = 0; i < RN_NumDblRSes; i++) begin : gen_dbl_sw
+    cellrv32_npu_DblReductionSwitch u_dbl (
+      .clk_i                        (clk_i                               ),
+      .rstn_i                       (rstn_i                              ),
+      .putConfig_en_i               (putConfig_en_i                      ),
+      .putConfig_val_i              (putConfig_val_i.dblRSNetworkConfig[i]),
+      .inputDataPorts_put_en_i      (dbl_in_en[i]                        ),
+      .inputDataPorts_put_ready_o   (dbl_in_rdy[i]                       ),
+      .inputDataPorts_put_data_i    (dbl_in_data[i]                      ),
+      .outputDataPorts_get_en_i     (dbl_out_en[i]                       ),
+      .outputDataPorts_get_ready_o  (dbl_out_rdy[i]                      ),
+      .outputDataPorts_get_data_o   (dbl_out_data[i]                     ),
+      .resultsDataPorts_get_en_i    (dbl_res_en[i]                       ),
+      .resultsDataPorts_get_ready_o (dbl_res_rdy[i]                      ),
+      .resultsDataPorts_get_data_o  (dbl_res_data[i]                     )
+    );
+  end
 
-  // =========================================================================
-  // Instantiate SglReductionSwitches
-  // =========================================================================
-  generate
-    for (idx = 0; idx < RN_NumSglRSes; idx++) begin : sgl_ReductionSwitches
-      cellrv32_npu_SglReductionSwitch sglReductionSwitch_inst (
-        .clk_i                       (clk_i                     ),
-        .rstn_i                      (rstn_i                    ),
-        // config
-        .putConfig_en_i              (sgl_putConfig_en[idx]     ),
-        .putConfig_val_i             (sgl_putConfig_val[idx]    ),
-        // input data
-        .inputDataPorts_put_en_i     (sgl_input_put_en[idx]     ),
-        .inputDataPorts_put_ready_o  (sgl_input_put_ready[idx]  ),
-        .inputDataPorts_put_data_i   (sgl_input_put_data[idx]   ),
-        // output data
-        .outputDataPorts_get_en_i    (sgl_output_get_en[idx]    ),
-        .outputDataPorts_get_ready_o (sgl_output_get_ready[idx] ),
-        .outputDataPorts_get_data_o  (sgl_output_get_data[idx]  ),
-        // result data
-        .resultsDataPorts_get_en_i   (sgl_results_get_en[idx]   ),
-        .resultsDataPorts_get_ready_o(sgl_results_get_ready[idx]),
-        .resultsDataPorts_get_data_o (sgl_results_get_data[idx] )
-      );
-    end : sgl_ReductionSwitches
-  endgenerate
+  for (genvar i = 0; i < RN_NumSglRSes; i++) begin : gen_sgl_sw
+    cellrv32_npu_SglReductionSwitch u_sgl (
+      .clk_i                        (clk_i                               ),
+      .rstn_i                       (rstn_i                              ),
+      .putConfig_en_i               (putConfig_en_i                      ),
+      .putConfig_val_i              (putConfig_val_i.sglRSNetworkConfig[i]),
+      .inputDataPorts_put_en_i      (sgl_in_en[i]                        ),
+      .inputDataPorts_put_ready_o   (sgl_in_rdy[i]                       ),
+      .inputDataPorts_put_data_i    (sgl_in_data[i]                      ),
+      .outputDataPorts_get_en_i     (sgl_out_en[i]                       ),
+      .outputDataPorts_get_ready_o  (sgl_out_rdy[i]                      ),
+      .outputDataPorts_get_data_o   (sgl_out_data[i]                     ),
+      .resultsDataPorts_get_en_i    (sgl_res_en[i]                       ),
+      .resultsDataPorts_get_ready_o (sgl_res_rdy[i]                      ),
+      .resultsDataPorts_get_data_o  (sgl_res_data[i]                     )
+    );
+  end
 
-  // =========================================================================
-  // Instantiate CollectionBuses
-  // =========================================================================
-  generate
-    for (idx = 0; idx < RN_NumColletionBuses; idx++) begin : collectionBuses
-      cellrv32_npu_CollectionBus collectionBuse_inst (
-        .clk_i                       (clk_i                    ),
-        .rstn_i                      (rstn_i                   ),
-        // input data
-        .inputDataPorts_put_en_i     (col_input_put_en[idx]    ),
-        .inputDataPorts_put_ready_o  (col_input_put_ready[idx] ),
-        .inputDataPorts_put_data_i   (col_input_put_data[idx]  ),
-        // output data
-        .outputDataPorts_get_en_i    (col_output_get_en[idx]   ),
-        .outputDataPorts_get_ready_o (col_output_get_ready[idx]),
-        .outputDataPorts_get_data_o  (col_output_get_data[idx] )
-      );
-    end : collectionBuses
-  endgenerate
+  for (genvar i = 0; i < RN_NumColletionBuses; i++) begin : gen_col_bus
+    cellrv32_npu_CollectionBus u_col (
+      .clk_i                        (clk_i           ),
+      .rstn_i                       (rstn_i          ),
+      .inputDataPorts_put_en_i      (col_in_en[i]    ),
+      .inputDataPorts_put_ready_o   (col_in_rdy[i]   ),
+      .inputDataPorts_put_data_i    (col_in_data[i]  ),
+      .outputDataPorts_get_en_i     (col_out_en[i]   ),
+      .outputDataPorts_get_ready_o  (col_out_rdy[i]  ),
+      .outputDataPorts_get_data_o   (col_out_data[i] )
+    );
+
+    assign col_out_en[i]                  = outputDataPorts_get_en_i[i];
+    assign outputDataPorts_get_ready_o[i] = col_out_rdy[i];
+    assign outputDataPorts_get_data_o[i]  = col_out_data[i];
+  end
 
   // =========================================================================
-  // Interconnect: Double Reduction Switches
+  // Interconnect: Dbl -> Sgl & Dbl -> Dbl
   // =========================================================================
-  genvar lv;
-  genvar ptr;
-  generate
-    for (lv = 2; lv < RN_NumLevels; lv++) begin : gen_dbl_interconnect
-      localparam int lvFirstDblRSID     = 2 ** (lv - 1) - lv; // ID of the FIRST node at level lv
-      localparam int nextLvFirstDblRSID = 2 ** lv - lv - 1;   // ID of the FIRST node at level lv+1
-      localparam int numDblRSesInLV     = 2 ** (lv - 1) - 1;  // Number of double node at level lv
+  for (genvar lv = 2; lv < RN_NumLevels; lv++) begin : gen_dbl_ic
+    localparam int FIRST_DBL = 2 ** (lv - 1) - lv;
+    localparam int NEXT_DBL  = 2 ** lv - lv - 1;
+    localparam int NUM_DBL   = 2 ** (lv - 1) - 1;
 
-      // Connect to single reduction switches at edges of the level
-      // left for first node
-      // right for last node
-      assign sgl_input_put_en[2*lv-3][1]          = dbl_output_get_ready[lvFirstDblRSID][0];
-      assign dbl_output_get_en[lvFirstDblRSID][0] = sgl_input_put_ready[2*lv-3][1];
-      assign sgl_input_put_data[2*lv-3][1]        = dbl_output_get_data[lvFirstDblRSID][0];
+    assign sgl_in_en[2*lv-3][1]          = dbl_out_rdy[FIRST_DBL][0];
+    assign dbl_out_en[FIRST_DBL][0]      = sgl_in_rdy[2*lv-3][1];
+    assign sgl_in_data[2*lv-3][1]        = dbl_out_data[FIRST_DBL][0];
 
-      assign sgl_input_put_en[2*lv-2][0]                = dbl_output_get_ready[nextLvFirstDblRSID-1][1];
-      assign dbl_output_get_en[nextLvFirstDblRSID-1][1] = sgl_input_put_ready[2*lv-2][0];
-      assign sgl_input_put_data[2*lv-2][0]              = dbl_output_get_data[nextLvFirstDblRSID-1][1];
+    assign sgl_in_en[2*lv-2][0]          = dbl_out_rdy[NEXT_DBL-1][1];
+    assign dbl_out_en[NEXT_DBL-1][1]     = sgl_in_rdy[2*lv-2][0];
+    assign sgl_in_data[2*lv-2][0]        = dbl_out_data[NEXT_DBL-1][1];
 
-      // except leaf level+1
-      if (lv != RN_NumLevels-1) begin : gen_dbl_to_dbl
-        for (ptr = 0; ptr < numDblRSesInLV; ptr++) begin 
-          localparam int receiverRS_ID    = lvFirstDblRSID + ptr;
-          localparam int firstSenderRS_ID = nextLvFirstDblRSID + 2 * ptr;
+    if (lv != RN_NumLevels - 1) begin : gen_dbl2dbl
+      for (genvar p = 0; p < NUM_DBL; p++) begin : gen_node
+        localparam int RX = FIRST_DBL + p;
+        localparam int TX = NEXT_DBL + 2 * p;
 
-          // dblRS[firstSenderRS_ID].outputDataPorts[1] -> dblRS[receiverRS_ID].inputDataPorts[0]
-          assign dbl_input_put_en[receiverRS_ID][0]     = dbl_output_get_ready[firstSenderRS_ID][1];
-          assign dbl_output_get_en[firstSenderRS_ID][1] = dbl_input_put_ready[receiverRS_ID][0];
-          assign dbl_input_put_data[receiverRS_ID][0]   = dbl_output_get_data[firstSenderRS_ID][1];
+        assign dbl_in_en[RX][0]     = dbl_out_rdy[TX][1];
+        assign dbl_out_en[TX][1]    = dbl_in_rdy[RX][0];
+        assign dbl_in_data[RX][0]   = dbl_out_data[TX][1];
 
-          // dblRS[firstSenderRS_ID+1].outputDataPorts[0] -> dblRS[receiverRS_ID].inputDataPorts[1]
-          assign dbl_input_put_en[receiverRS_ID][1]         = dbl_output_get_ready[firstSenderRS_ID + 1][0];
-          assign dbl_output_get_en[firstSenderRS_ID + 1][0] = dbl_input_put_ready[receiverRS_ID][1];
-          assign dbl_input_put_data[receiverRS_ID][1]       = dbl_output_get_data[firstSenderRS_ID + 1][0];
+        assign dbl_in_en[RX][1]     = dbl_out_rdy[TX+1][0];
+        assign dbl_out_en[TX+1][0]  = dbl_in_rdy[RX][1];
+        assign dbl_in_data[RX][1]   = dbl_out_data[TX+1][0];
 
-          // dblRS[firstSenderRS_ID+1].outputDataPorts[1] -> dblRS[receiverRS_ID].inputDataPorts[2]
-          assign dbl_input_put_en[receiverRS_ID][2]         = dbl_output_get_ready[firstSenderRS_ID + 1][1];
-          assign dbl_output_get_en[firstSenderRS_ID + 1][1] = dbl_input_put_ready[receiverRS_ID][2];
-          assign dbl_input_put_data[receiverRS_ID][2]       = dbl_output_get_data[firstSenderRS_ID + 1][1];
+        assign dbl_in_en[RX][2]     = dbl_out_rdy[TX+1][1];
+        assign dbl_out_en[TX+1][1]  = dbl_in_rdy[RX][2];
+        assign dbl_in_data[RX][2]   = dbl_out_data[TX+1][1];
 
-          // dblRS[firstSenderRS_ID+2].outputDataPorts[0] -> dblRS[receiverRS_ID].inputDataPorts[3]
-          assign dbl_input_put_en[receiverRS_ID][3]         = dbl_output_get_ready[firstSenderRS_ID + 2][0];
-          assign dbl_output_get_en[firstSenderRS_ID + 2][0] = dbl_input_put_ready[receiverRS_ID][3];
-          assign dbl_input_put_data[receiverRS_ID][3]       = dbl_output_get_data[firstSenderRS_ID+2][0];
-        end 
-      end : gen_dbl_to_dbl
-    end : gen_dbl_interconnect
-  endgenerate
-
-  // =========================================================================
-  // Interconnect: Single Reduction Switches
-  // =========================================================================
-
-  // sglRS[1].outputDataPorts -> sglRS[0].inputDataPorts[0] (left data)
-  assign sgl_input_put_en[0][0]   = sgl_output_get_ready[1];
-  assign sgl_output_get_en[1]     = sgl_input_put_ready[0][0];
-  assign sgl_input_put_data[0][0] = sgl_output_get_data[1];
-
-  // sglRS[2].outputDataPorts -> sglRS[0].inputDataPorts[1] (right data)
-  assign sgl_input_put_en[0][1]   = sgl_output_get_ready[2];
-  assign sgl_output_get_en[2]     = sgl_input_put_ready[0][1];
-  assign sgl_input_put_data[0][1] = sgl_output_get_data[2];
-
-  generate
-    for (lv = 1; lv < RN_NumLevels-1; lv++) begin : gen_sgl_interconnect
-      localparam int First_edgeSglRS = 2 * lv - 1;
-      localparam int next_edgeSglRS  = 2 * lv + 1;
-
-      // sglRS[next_edgeSglRS].outputDataPorts -> sglRS[First_edgeSglRS].inputDataPorts[0]
-      assign sgl_input_put_en[First_edgeSglRS][0]   = sgl_output_get_ready[next_edgeSglRS];
-      assign sgl_output_get_en[next_edgeSglRS]      = sgl_input_put_ready[First_edgeSglRS][0];
-      assign sgl_input_put_data[First_edgeSglRS][0] = sgl_output_get_data[next_edgeSglRS];
-
-      // sglRS[next_edgeSglRS+1].outputDataPorts -> sglRS[First_edgeSglRS+1].inputDataPorts[1]
-      assign sgl_input_put_en[First_edgeSglRS + 1][1]   = sgl_output_get_ready[next_edgeSglRS + 1];
-      assign sgl_output_get_en[next_edgeSglRS + 1]      = sgl_input_put_ready[First_edgeSglRS + 1][1];
-      assign sgl_input_put_data[First_edgeSglRS + 1][1] = sgl_output_get_data[next_edgeSglRS + 1];
-    end : gen_sgl_interconnect
-  endgenerate
-
-  // =========================================================================
-  // Interconnect double reduction switches to collection buses
-  // =========================================================================
-  generate
-    for (ptr = 0; ptr < RN_NumDblRSes; ptr++) begin : gen_dbl_col
-      localparam int prtID = 2 * (ptr / RN_NumColletionBuses);
-      localparam int busID = ptr % RN_NumColletionBuses;
-
-      // dblRS[sw].resultsDataPorts[0] -> collectionBus[busID].inputDataPorts[prtID]
-      assign col_input_put_en[busID][prtID]   = dbl_results_get_ready[ptr][0];
-      assign dbl_results_get_en[ptr][0]       = col_input_put_ready[busID][prtID];
-      assign col_input_put_data[busID][prtID] = dbl_results_get_data[ptr][0];
-
-      // dblRS[sw].resultsDataPorts[1] -> collectionBus[busID].inputDataPorts[prtID+1]
-      assign col_input_put_en[busID][prtID + 1]   = dbl_results_get_ready[ptr][1];
-      assign dbl_results_get_en[ptr][1]           = col_input_put_ready[busID][prtID + 1];
-      assign col_input_put_data[busID][prtID + 1] = dbl_results_get_data[ptr][1];
-    end : gen_dbl_col
-  endgenerate
-
-  // =========================================================================
-  // Interconnect single reduction switches to collection buses
-  // =========================================================================
-  generate
-    localparam int prtIDBase = 2 * RN_NumDblRSes / RN_NumColletionBuses;
-    for (ptr = 0; ptr < RN_NumSglRSes; ptr++) begin : gen_sgl_col
-      localparam int prtID = prtIDBase + ptr / RN_NumColletionBuses;
-      localparam int busID = ptr % RN_NumColletionBuses;
-
-      // sglRS[sw].resultsDataPorts -> collectionBus[busID].inputDataPorts[prtID]
-      assign col_input_put_en[busID][prtID]   = sgl_results_get_ready[ptr];
-      assign sgl_results_get_en[ptr]          = col_input_put_ready[busID][prtID];
-      assign col_input_put_data[busID][prtID] = sgl_results_get_data[ptr];
-    end : gen_sgl_col
-  endgenerate
-
-  // =========================================================================
-  // inputDataPorts: putData routing
-  // =========================================================================
-  generate
-    for (ptr = 0; ptr < NumMultSwitches; ptr++) begin : gen_input
-      if ((ptr == 0) || (ptr == 1)) begin
-        // left edge of tree : 0 is left, 1 is right data
-        localparam int targSGRS_ID = 2 * (RN_NumLevels - 1) - 1;
-
-        assign sgl_input_put_en[targSGRS_ID][ptr]   = inputDataPorts_put_en_i[ptr];
-        assign inputDataPorts_put_ready_o[ptr]      = sgl_input_put_ready[targSGRS_ID][ptr];
-        assign sgl_input_put_data[targSGRS_ID][ptr] = inputDataPorts_put_data_i[ptr];
-      end else if (ptr == NumMultSwitches-2) begin
-        // right edge of tree for left data
-        localparam int targSGRS_ID = 2 * (RN_NumLevels - 1);
-
-        assign sgl_input_put_en[targSGRS_ID][0]   = inputDataPorts_put_en_i[ptr];
-        assign inputDataPorts_put_ready_o[ptr]    = sgl_input_put_ready[targSGRS_ID][0];
-        assign sgl_input_put_data[targSGRS_ID][0] = inputDataPorts_put_data_i[ptr];
-      end else if (ptr == NumMultSwitches-1) begin
-        // right edge of tree for right data
-        localparam int targSGRS_ID = 2 * (RN_NumLevels - 1);
-
-        assign sgl_input_put_en[targSGRS_ID][1]   = inputDataPorts_put_en_i[ptr];
-        assign inputDataPorts_put_ready_o[ptr]    = sgl_input_put_ready[targSGRS_ID][1];
-        assign sgl_input_put_data[targSGRS_ID][1] = inputDataPorts_put_data_i[ptr];
-      end else begin
-        // middle-leafs
-        localparam int targDBRS_ID_Base = 2 ** (RN_NumLevels - 2) - (RN_NumLevels - 1);
-        localparam int targDBRS_ID_Ofs  = (ptr - 2) / 4;
-        localparam int targDBRS_PortID  = (ptr - 2) % 4;
-        localparam int targDBRS_ID      = targDBRS_ID_Base + targDBRS_ID_Ofs;
-
-        assign dbl_input_put_en[targDBRS_ID][targDBRS_PortID]   = inputDataPorts_put_en_i[ptr];
-        assign inputDataPorts_put_ready_o[ptr]                  = dbl_input_put_ready[targDBRS_ID][targDBRS_PortID];
-        assign dbl_input_put_data[targDBRS_ID][targDBRS_PortID] = inputDataPorts_put_data_i[ptr];
+        assign dbl_in_en[RX][3]     = dbl_out_rdy[TX+2][0];
+        assign dbl_out_en[TX+2][0]  = dbl_in_rdy[RX][3];
+        assign dbl_in_data[RX][3]   = dbl_out_data[TX+2][0];
       end
-    end : gen_input
-  endgenerate
+    end
+  end
 
   // =========================================================================
-  // outputDataPorts: getData from collectionBuses
+  // Interconnect: Sgl -> Sgl
   // =========================================================================
-  generate
-    for (idx = 0; idx < RN_NumColletionBuses; idx++) begin : gen_output
-      assign col_output_get_en[idx]           = outputDataPorts_get_en_i[idx];
-      assign outputDataPorts_get_ready_o[idx] = col_output_get_ready[idx];
-      assign outputDataPorts_get_data_o[idx]  = col_output_get_data[idx];
-    end : gen_output
-  endgenerate
+  assign sgl_in_en[0][0]   = sgl_out_rdy[1];
+  assign sgl_out_en[1]     = sgl_in_rdy[0][0];
+  assign sgl_in_data[0][0] = sgl_out_data[1];
+
+  assign sgl_in_en[0][1]   = sgl_out_rdy[2];
+  assign sgl_out_en[2]     = sgl_in_rdy[0][1];
+  assign sgl_in_data[0][1] = sgl_out_data[2];
+
+  for (genvar lv = 1; lv < RN_NumLevels - 1; lv++) begin : gen_sgl_ic
+    localparam int E = 2 * lv - 1;
+    localparam int N = 2 * lv + 1;
+
+    assign sgl_in_en[E][0]     = sgl_out_rdy[N];
+    assign sgl_out_en[N]       = sgl_in_rdy[E][0];
+    assign sgl_in_data[E][0]   = sgl_out_data[N];
+
+    assign sgl_in_en[E+1][1]   = sgl_out_rdy[N+1];
+    assign sgl_out_en[N+1]     = sgl_in_rdy[E+1][1];
+    assign sgl_in_data[E+1][1] = sgl_out_data[N+1];
+  end
 
   // =========================================================================
-  // controlPorts: putConfig
+  // Interconnect: Switches -> Collection Buses
   // =========================================================================
-  generate
-    for (idx = 0; idx < RN_NumDblRSes; idx++) begin : gen_dbl_putConfig
-      assign dbl_putConfig_en[idx]  = putConfig_en_i;
-      assign dbl_putConfig_val[idx] = putConfig_val_i.dblRSNetworkConfig[idx];
-    end : gen_dbl_putConfig
+  for (genvar p = 0; p < RN_NumDblRSes; p++) begin : gen_dbl_col
+    localparam int PRT = 2 * (p / RN_NumColletionBuses);
+    localparam int BUS = p % RN_NumColletionBuses;
 
-    for (idx = 0; idx < RN_NumSglRSes; idx++) begin : gen_sgl_putConfig
-      assign sgl_putConfig_en[idx]  = putConfig_en_i;
-      assign sgl_putConfig_val[idx] = putConfig_val_i.sglRSNetworkConfig[idx];
-    end : gen_sgl_putConfig
-  endgenerate
+    assign col_in_en[BUS][PRT]     = dbl_res_rdy[p][0];
+    assign dbl_res_en[p][0]        = col_in_rdy[BUS][PRT];
+    assign col_in_data[BUS][PRT]   = dbl_res_data[p][0];
+
+    assign col_in_en[BUS][PRT+1]   = dbl_res_rdy[p][1];
+    assign dbl_res_en[p][1]      = col_in_rdy[BUS][PRT+1];
+    assign col_in_data[BUS][PRT+1] = dbl_res_data[p][1];
+  end
+
+  localparam int SGL_PRT_BASE = 2 * RN_NumDblRSes / RN_NumColletionBuses;
+  for (genvar p = 0; p < RN_NumSglRSes; p++) begin : gen_sgl_col
+    localparam int PRT = SGL_PRT_BASE + p / RN_NumColletionBuses;
+    localparam int BUS = p % RN_NumColletionBuses;
+
+    assign col_in_en[BUS][PRT]   = sgl_res_rdy[p];
+    assign sgl_res_en[p]         = col_in_rdy[BUS][PRT];
+    assign col_in_data[BUS][PRT] = sgl_res_data[p];
+  end
+
+  // =========================================================================
+  // Input routing
+  // =========================================================================
+  localparam int LEFT_SGRS  = 2 * (RN_NumLevels - 1) - 1;
+  localparam int RIGHT_SGRS = 2 * (RN_NumLevels - 1);
+  localparam int DBRS_BASE  = 2 ** (RN_NumLevels - 2) - (RN_NumLevels - 1);
+
+  for (genvar p = 0; p < NumMultSwitches; p++) begin : gen_input
+    if (p < 2) begin
+      assign sgl_in_en[LEFT_SGRS][p]          = inputDataPorts_put_en_i[p];
+      assign inputDataPorts_put_ready_o[p]    = sgl_in_rdy[LEFT_SGRS][p];
+      assign sgl_in_data[LEFT_SGRS][p]        = inputDataPorts_put_data_i[p];
+    end else if (p >= NumMultSwitches - 2) begin
+      localparam int LANE = p - (NumMultSwitches - 2);
+      assign sgl_in_en[RIGHT_SGRS][LANE]      = inputDataPorts_put_en_i[p];
+      assign inputDataPorts_put_ready_o[p]    = sgl_in_rdy[RIGHT_SGRS][LANE];
+      assign sgl_in_data[RIGHT_SGRS][LANE]    = inputDataPorts_put_data_i[p];
+    end else begin
+      localparam int ID  = DBRS_BASE + (p - 2) / 4;
+      localparam int PRT = (p - 2) % 4;
+      assign dbl_in_en[ID][PRT]               = inputDataPorts_put_en_i[p];
+      assign inputDataPorts_put_ready_o[p]    = dbl_in_rdy[ID][PRT];
+      assign dbl_in_data[ID][PRT]             = inputDataPorts_put_data_i[p];
+    end
+  end
 
 endmodule
 

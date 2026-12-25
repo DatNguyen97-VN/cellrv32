@@ -3,7 +3,7 @@
   import cellrv32_npu_package::*;
 `endif // _INCL_DEFINITIONS
 
-module cellrv32_npu_distribution_network (
+module cellrv32_npu_DistributionNetwork (
     input  logic                                        clk_i          ,
     input  logic                                        rstn_i         ,
     // isEmpty
@@ -21,143 +21,93 @@ module cellrv32_npu_distribution_network (
     output logic [NumMultSwitches-1:0]                  outputGet_rdy_o,
     output logic [NumMultSwitches-1:0][15:0]            outputGet_val_o
 );
+    logic [DN_NumSubTrees-1:0] laneEmpty;
 
-    // ----------------------------------------------------------------
-    // InputBuffers instance
-    // ----------------------------------------------------------------
-    logic [DistributionBandwidth-1:0]       put_fifo_enq_en,  put_fifo_notFull;
-    logic [DistributionBandwidth-1:0]       put_fifo_deq_en,  put_fifo_notEmpty;
-    logic [DistributionBandwidth-1:0][15:0] put_fifo_enq_val, put_fifo_first;
-
-    genvar idx;
+    genvar lane, idx;
     generate
-        for (idx = 0; idx < DistributionBandwidth; idx++) begin : input_buffer
+        for (lane = 0; lane < DN_NumSubTrees; lane++) begin : gen_subtrees
+            logic rule_sendData;
+
+            // ========================================================
+            // Input buffer
+            // ========================================================
+            logic        in_notFull, in_notEmpty;
+            logic [15:0] in_first;
+
             PipelineFifo #(
               .T     (INT16              ),
               .DEPTH (DN_IngressFifoDepth)
-            ) inputBuffers (
-              .clk_i       (clk_i                 ),        
-              .rstn_i      (rstn_i                ),
-              .enq_en_i    (put_fifo_enq_en[idx]  ),  
-              .notFull_o   (put_fifo_notFull[idx] ),
-              .enq_val_i   (put_fifo_enq_val[idx] ),
-              .deq_en_i    (put_fifo_deq_en[idx]  ),  
-              .notEmpty_o  (put_fifo_notEmpty[idx]),
-              .first_val_o (put_fifo_first[idx]   )
+            ) inputBuffer (
+              .clk_i       (clk_i                           ),
+              .rstn_i      (rstn_i                          ),
+              .enq_en_i    (inputPut_en_i[lane] & in_notFull),
+              .notFull_o   (in_notFull                      ),
+              .enq_val_i   (inputPut_val_i[lane]            ),
+              .deq_en_i    (rule_sendData                   ),
+              .notEmpty_o  (in_notEmpty                     ),
+              .first_val_o (in_first                        )
             );
-        end : input_buffer
-    endgenerate
 
-    assign put_fifo_enq_en  = inputPut_en_i & put_fifo_notFull;
-    assign put_fifo_enq_val = inputPut_val_i;
+            assign inputPut_rdy_o[lane] = in_notFull;
+            assign laneEmpty[lane]      = ~in_notEmpty;
 
-    // ----------------------------------------------------------------
-    // OutputBuffers instance
-    // ----------------------------------------------------------------
-    logic [NumMultSwitches-1:0]       get_fifo_enq_en,  get_fifo_notFull;
-    logic [NumMultSwitches-1:0]       get_fifo_deq_en,  get_fifo_notEmpty;
-    logic [NumMultSwitches-1:0][15:0] get_fifo_enq_val, get_fifo_first;
+            // ========================================================
+            // Destination mask FIFO: one mask per data word
+            // ========================================================
+            logic              dest_notFull, dest_notEmpty;
+            DN_SubTreeDestBits dest_first;
 
-    generate
-        for (idx = 0; idx < NumMultSwitches; idx++) begin : output_buffer
             PipelineFifo #(
-              .T     (INT16             ),
-              .DEPTH (DN_EgressFifoDepth)
-            ) outputBuffers (
-              .clk_i       (clk_i                 ),       
-              .rstn_i      (rstn_i                ),
-              .enq_en_i    (get_fifo_enq_en[idx]  ), 
-              .notFull_o   (get_fifo_notFull[idx] ),
-              .enq_val_i   (get_fifo_enq_val[idx] ),
-              .deq_en_i    (get_fifo_deq_en[idx]  ), 
-              .notEmpty_o  (get_fifo_notEmpty[idx]),
-              .first_val_o (get_fifo_first[idx]   )
+              .T     (DN_SubTreeDestBits               ),
+              .DEPTH (DN_SubTreeIngressControlFifoDepth)
+            ) destBuffer (
+              .clk_i       (clk_i                         ),
+              .rstn_i      (rstn_i                        ),
+              .enq_en_i    (ctrl_en_i[lane] & dest_notFull),
+              .notFull_o   (dest_notFull                  ),
+              .enq_val_i   (ctrl_val_i[lane]              ),
+              .deq_en_i    (rule_sendData                 ),
+              .notEmpty_o  (dest_notEmpty                 ),
+              .first_val_o (dest_first                    )
             );
-        end : output_buffer
-    endgenerate
 
-    // ----------------------------------------------------------------
-    // SubTree instances
-    // ----------------------------------------------------------------
-    logic [DN_NumSubTrees-1:0]                         st_isEmpty;
-    logic [DN_NumSubTrees-1:0]                         st_putDest_en;
-    logic [DN_NumSubTrees-1:0]                         st_putDest_rdy;
-    logic [DN_NumSubTrees-1:0][DN_SubTreeSz-1:0]       st_putDest_val;
-    logic [DN_NumSubTrees-1:0]                         st_inputPut_en;
-    logic [DN_NumSubTrees-1:0]                         st_inputPut_rdy;
-    logic [DN_NumSubTrees-1:0][15:0]                   st_inputPut_val;
-    logic [DN_NumSubTrees-1:0][DN_SubTreeSz-1:0]       st_outputGet_en;
-    logic [DN_NumSubTrees-1:0][DN_SubTreeSz-1:0]       st_outputGet_rdy;
-    logic [DN_NumSubTrees-1:0][DN_SubTreeSz-1:0][15:0] st_outputGet_val;
+            assign ctrl_rdy_o[lane] = dest_notFull;
 
-    generate
-        for (idx = 0; idx < DN_NumSubTrees; idx++) begin : gen_subtrees
-            cellrv32_npu_subtree subTrees_inst (
-              .clk_i                          (clk_i                ),
-              .rstn_i                         (rstn_i               ),
-              .controlPorts_isEmpty_o         (st_isEmpty[idx]      ),
-              .controlPorts_putNewDests_en_i  (st_putDest_en[idx]   ),
-              .controlPorts_putNewDests_rdy_o (st_putDest_rdy[idx]  ),
-              .controlPorts_putNewDests_val_i (st_putDest_val[idx]  ),
-              .inputDataPorts_putData_en_i    (st_inputPut_en[idx]  ),
-              .inputDataPorts_putData_rdy_o   (st_inputPut_rdy[idx] ),
-              .inputDataPorts_putData_val_i   (st_inputPut_val[idx] ),
-              .outputDataPorts_getData_en_i   (st_outputGet_en[idx] ),
-              .outputDataPorts_getData_rdy_o  (st_outputGet_rdy[idx]),
-              .outputDataPorts_getData_val_o  (st_outputGet_val[idx])
-        );
+            // ========================================================
+            // One output buffer per leaf
+            // ========================================================
+            logic [DN_SubTreeSz-1:0] leaf_notFull;
+
+            for (idx = 0; idx < DN_SubTreeSz; idx++) begin : gen_leaf
+                localparam int port = lane * DN_SubTreeSz + idx;
+
+                PipelineFifo #(
+                  .T     (INT16             ),
+                  .DEPTH (DN_EgressFifoDepth)
+                ) outputBuffer (
+                  .clk_i       (clk_i                                       ),
+                  .rstn_i      (rstn_i                                      ),
+                  .enq_en_i    (rule_sendData & dest_first[idx]             ),
+                  .notFull_o   (leaf_notFull[idx]                           ),
+                  .enq_val_i   (in_first                                    ),
+                  .deq_en_i    (outputGet_en_i[port] & outputGet_rdy_o[port]),
+                  .notEmpty_o  (outputGet_rdy_o[port]                       ),
+                  .first_val_o (outputGet_val_o[port]                       )
+                );
+            end : gen_leaf
+
+            // ========================================================
+            // sendData: multicast the head word to all leaves in the mask
+            // ========================================================
+            assign rule_sendData = in_notEmpty       // data available
+                                 & dest_notEmpty     // destination available
+                                 & (&leaf_notFull);  // all leaves ready
         end : gen_subtrees
     endgenerate
 
-    // ================================================================
-    // Interconnect: InputBuffer.getData[i] -> subTrees[i].inputPut
-    // ================================================================
-    always_comb begin : connect_inputbuffer_to_subtree
-        for (int i = 0; i < DN_NumSubTrees; i++) begin
-            put_fifo_deq_en[i] = put_fifo_notEmpty[i] & st_inputPut_rdy[i];
-            st_inputPut_en [i] = put_fifo_deq_en[i];
-            st_inputPut_val[i] = put_fifo_first[i];
-        end
-    end : connect_inputbuffer_to_subtree
-
-    // ================================================================
-    // Interconnect: subTrees[i].outputGet[j] -> OutputBuffer.putData[i*SZ+j]
-    // ================================================================
-    always_comb begin : connect_subtree_to_outputbuffer
-        for (int i = 0; i < DN_NumSubTrees; i++) begin
-            st_outputGet_en[i]                               = st_outputGet_rdy[i] & get_fifo_notFull[i*DN_SubTreeSz +: DN_SubTreeSz];
-            get_fifo_enq_en[i*DN_SubTreeSz +: DN_SubTreeSz]  = st_outputGet_en[i];
-            get_fifo_enq_val[i*DN_SubTreeSz +: DN_SubTreeSz] = st_outputGet_val[i];
-            
-        end
-    end : connect_subtree_to_outputbuffer
-
-    // ================================================================
-    // putNewDest Interface
-    // ================================================================
-    assign ctrl_rdy_o     = st_putDest_rdy;
-    assign st_putDest_en  = ctrl_en_i & st_putDest_rdy;
-    assign st_putDest_val = ctrl_val_i;
-
-    // ================================================================
-    // putData Interface
-    // ================================================================
-    assign inputPut_rdy_o = put_fifo_notFull;
-
-    // ================================================================
-    // getData Interface
-    // ================================================================
-    assign outputGet_rdy_o = get_fifo_notEmpty;
-    assign get_fifo_deq_en = outputGet_en_i & get_fifo_notEmpty;
-    assign outputGet_val_o = get_fifo_first;
-
-    // ================================================================
-    // compute isEmpty
-    // ================================================================
-    assign isEmpty_val_o = (&st_isEmpty) & (~|put_fifo_notEmpty);
+    assign isEmpty_val_o = &laneEmpty;
 
 endmodule
-
 
 // Test cases
 //   TC1  – Reset behaviour
@@ -167,7 +117,7 @@ endmodule
 //   TC5  – Single-lane multicast: one SubTree, multiple leaf destinations
 //   TC6  – Broadcast: one SubTree, all leaves set
 // ============================================================================
-module tb_cellrv32_npu_distribution_network;
+module tb_cellrv32_npu_DistributionNetwork;
     // -----------------------------------------------------------------------
     // DUT port signals
     // -----------------------------------------------------------------------
@@ -191,7 +141,7 @@ module tb_cellrv32_npu_distribution_network;
     // -----------------------------------------------------------------------
     // DUT instantiation
     // -----------------------------------------------------------------------
-    cellrv32_npu_distribution_network dut (
+    cellrv32_npu_DistributionNetwork dut (
         .clk_i           (clk_i          ),
         .rstn_i          (rstn_i         ),
         .isEmpty_val_o   (isEmpty_val_o  ),
@@ -401,7 +351,6 @@ module tb_cellrv32_npu_distribution_network;
         inputPut_val_i[0] = 16'hABCD;
         @(posedge clk_i); #1;
         inputPut_en_i[0] = 0;
-        clk_cycle(1);
 
         `CHECK("TC2: isEmpty LOW while data in-flight", isEmpty_val_o === 1'b0)
 
@@ -494,10 +443,10 @@ module tb_cellrv32_npu_distribution_network;
         logic [15:0]    expected;
         current_tc = "TC5: Multicast";
 
-        $display("\n=== TC5: Multicast (lane 1, leaves 0,2,4) ===");
+        $display("\n=== TC5: Multicast (lane 1, leaves 0,2,3) ===");
         apply_reset();
 
-        dest     = 8'b0001_0101;   // leaves 0, 2, 4
+        dest     = 4'b1101;   // leaves 0, 2, 3
         expected = 16'hBEEF;
 
         send_and_receive(1, dest, expected, out_vals);
@@ -506,12 +455,10 @@ module tb_cellrv32_npu_distribution_network;
                 out_vals[port_idx(1,0)] === expected)
         `CHECK("TC5: data on leaf 2 of lane 1",
                 out_vals[port_idx(1,2)] === expected)
-        `CHECK("TC5: data on leaf 4 of lane 1",
-                out_vals[port_idx(1,4)] === expected)
+        `CHECK("TC5: data on leaf 3 of lane 1",
+                out_vals[port_idx(1,3)] === expected)
         `CHECK("TC5: leaf 1 of lane 1 empty",
                 outputGet_rdy_o[port_idx(1,1)] === 1'b0)
-        `CHECK("TC5: leaf 3 of lane 1 empty",
-                outputGet_rdy_o[port_idx(1,3)] === 1'b0)
     endtask
 
     // -----------------------------------------------------------------------
